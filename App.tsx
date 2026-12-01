@@ -51,6 +51,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { convienePedirPermiso, detectarPlataforma } from './utils/notificaciones';
+import { rutaDelContrato } from './utils/contratoPdf';
 import { AvisoGuardarEspacio } from './components/AvisoGuardarEspacio';
 import { InicioCliente } from './components/InicioCliente';
 import { DirectorioContactos } from './components/DirectorioContactos';
@@ -1988,7 +1989,9 @@ const App: React.FC = () => {
   const handleUploadContractPdf = async (pdfBlob: Blob, filename: string): Promise<string> => {
     try {
       const file = new File([pdfBlob], filename, { type: 'application/pdf' });
-      const filePath = `contracts/${Date.now()}_${filename}`;
+      // Dentro de la carpeta del usuario: desde el 22/09/2026 el almacenamiento no
+      // deja escribir en ningún otro sitio, y `contracts/…` dejó de funcionar.
+      const filePath = rutaDelContrato(getCurrentUserId(), filename);
       
       const { data, error } = await supabase.storage
         .from('chat_media')

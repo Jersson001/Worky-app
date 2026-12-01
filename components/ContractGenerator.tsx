@@ -5,6 +5,10 @@ import React, { useState, useEffect } from 'react';
 import html2pdf from 'html2pdf.js';
 import { createPortal } from 'react-dom';
 import { FileSignature } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { nombreDeArchivoDelContrato } from '../utils/contratoPdf';
+import { detectarPlataforma, esCelular } from '../utils/notificaciones';
 
 interface ContractGeneratorProps {
   defaultContractorName?: string;
@@ -35,6 +39,9 @@ export default function ContractGenerator({
   const [shareSuccess, setShareSuccess] = useState(false);
   const [sharingWorky, setSharingWorky] = useState(false);
   const [sharingWhatsapp, setSharingWhatsapp] = useState(false);
+  const [descargando, setDescargando] = useState(false);
+  /** Lo que pasó con el último intento de descargar o compartir. Antes los fallos solo iban a la consola. */
+  const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
 
   const [formData, setFormData] = useState({
     contractorName: '',
@@ -169,11 +176,13 @@ export default function ContractGenerator({
     return element;
   };
 
+  const nombreDeArchivo = () => nombreDeArchivoDelContrato(formData.clientName);
+
   const generatePdfBlob = async (): Promise<Blob> => {
     const element = getContractHtmlElement();
     const opt = {
       margin: 0.5,
-      filename: `Contrato_${formData.clientName.replace(/\s+/g, '_') || 'Generado'}.pdf`,
+      filename: nombreDeArchivo(),
       image: { type: 'jpeg', quality: 0.98 },
       html2canvas: { scale: 2, useCORS: true },
       jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
@@ -185,6 +194,70 @@ export default function ContractGenerator({
     const worker = html2pdf().from(element).set(opt as any);
     return await worker.output('blob');
   };
+
+  /** Descarga un blob como archivo. */
+  const guardarArchivo = (blob: Blob, nombre: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // Se suelta después: revocarla al instante cancela la descarga en algunos navegadores.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  };
+
+  /**
+   * «Descargar PDF». Reemplaza al antiguo «Imprimir / Descargar», que abría una
+   * ventana nueva y llamaba a `window.print()`: en el celular esa ventana se
+   * bloquea o no puede guardar un PDF, y dentro de la app de Android no existe.
+   * No pasaba nada al tocarlo.
+   *
+   * - App de Android: sube el PDF y lo abre en el visor del teléfono, desde donde
+   *   se guarda o se manda. (No hay un plugin de archivos; sería una versión nueva.)
+   * - Celular con el menú de compartir del navegador: lo ofrece.
+   * - El resto, y si lo anterior falla: lo descarga.
+   */
+  const descargarPdf = async () => {
+    setMensaje(null);
+    setDescargando(true);
+    try {
+      const blob = await generatePdfBlob();
+      const nombre = nombreDeArchivo();
+
+      if (Capacitor.isNativePlatform()) {
+        if (!onUploadContractPdf) throw new Error('sin-subida');
+        const url = await onUploadContractPdf(blob, nombre);
+        await Browser.open({ url });
+        setMensaje({ ok: true, texto: 'Abrimos tu contrato en PDF. Desde ahí lo puedes guardar o compartir.' });
+        return;
+      }
+
+      const archivo = new File([blob], nombre, { type: 'application/pdf' });
+      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+      if (esCelular(detectarPlataforma(navigator.userAgent, navigator.maxTouchPoints)) && nav.canShare?.({ files: [archivo] })) {
+        try {
+          await navigator.share({ files: [archivo], title: nombre });
+          return;
+        } catch (e) {
+          if ((e as Error).name === 'AbortError') return; // lo cerró a propósito
+          // El navegador no dejó compartir (pasa si tardó mucho en generarse): se descarga.
+        }
+      }
+
+      guardarArchivo(blob, nombre);
+      setMensaje({ ok: true, texto: 'Listo, tu contrato se descargó como PDF.' });
+    } catch (err) {
+      console.error('Error generando el PDF del contrato:', err);
+      setMensaje({ ok: false, texto: 'No se pudo generar el PDF. Revisa tu conexión e inténtalo de nuevo.' });
+    } finally {
+      setDescargando(false);
+    }
+  };
+
+  /** Imprimir sirve en el computador; en el celular no abre. */
+  const puedeImprimir = !Capacitor.isNativePlatform() && !esCelular(detectarPlataforma(navigator.userAgent, navigator.maxTouchPoints));
 
   const handlePrint = () => {
     const printWindow = window.open('', '_blank');
@@ -243,9 +316,10 @@ export default function ContractGenerator({
     try {
       setSharingWorky(true);
       const blob = await generatePdfBlob();
-      const filename = `Contrato_${formData.clientName.replace(/\s+/g, '_') || 'Generado'}.pdf`;
+      const filename = nombreDeArchivo();
       await onShareContractPdf(selectedContactForShare, blob, filename);
       setSharingWorky(false);
+      setMensaje(null);
       setShareSuccess(true);
       setTimeout(() => {
         setShareSuccess(false);
@@ -255,6 +329,7 @@ export default function ContractGenerator({
     } catch (err) {
       console.error('Error enviando contrato por chat de Worky:', err);
       setSharingWorky(false);
+      setMensaje({ ok: false, texto: 'No se pudo enviar el contrato por el chat. Revisa tu conexión e inténtalo de nuevo.' });
     }
   };
 
@@ -263,16 +338,24 @@ export default function ContractGenerator({
     try {
       setSharingWhatsapp(true);
       const blob = await generatePdfBlob();
-      const filename = `Contrato_${formData.clientName.replace(/\s+/g, '_') || 'Generado'}.pdf`;
+      const filename = nombreDeArchivo();
       const publicUrl = await onUploadContractPdf(blob, filename);
 
       const textMessage = `Hola, te comparto el contrato formalizado en formato PDF: ${publicUrl}`;
-      window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(textMessage)}`, '_blank');
+      const enlaceWhatsapp = `https://api.whatsapp.com/send?text=${encodeURIComponent(textMessage)}`;
+      if (Capacitor.isNativePlatform()) {
+        await Browser.open({ url: enlaceWhatsapp });
+      } else if (!window.open(enlaceWhatsapp, '_blank')) {
+        // El navegador bloqueó la ventana nueva: se abre en esta.
+        window.location.href = enlaceWhatsapp;
+      }
+      setMensaje(null);
       setSharingWhatsapp(false);
       setShowShareOptions(false);
     } catch (err) {
       console.error('Error subiendo PDF para WhatsApp:', err);
       setSharingWhatsapp(false);
+      setMensaje({ ok: false, texto: 'No se pudo preparar el PDF para WhatsApp. Revisa tu conexión e inténtalo de nuevo.' });
     }
   };
 
@@ -420,8 +503,11 @@ export default function ContractGenerator({
                   <button onClick={() => setShowPreviewModal(true)} className="flex-1 min-w-[70px] bg-blue-600 text-white font-bold py-2.5 rounded-xl hover:bg-blue-700 transition text-xs">
                     Preview
                   </button>
-                  <button onClick={handlePrint} className="flex-1 min-w-[70px] bg-rose-600 text-white font-bold py-2.5 rounded-xl hover:bg-rose-700 transition text-xs">
-                    Imprimir
+                  <button
+                    onClick={descargarPdf} disabled={descargando}
+                    className="flex-1 min-w-[70px] bg-rose-600 text-white font-bold py-2.5 rounded-xl hover:bg-rose-700 transition text-xs disabled:opacity-60 flex items-center justify-center gap-1"
+                  >
+                    {descargando ? <><i className="fa-solid fa-circle-notch animate-spin"></i> Generando…</> : <><i className="fa-solid fa-file-pdf"></i> PDF</>}
                   </button>
                   <button
                     onClick={() => setShowShareOptions(!showShareOptions)}
@@ -430,6 +516,12 @@ export default function ContractGenerator({
                     <i className="fa-solid fa-share-nodes"></i> Compartir
                   </button>
                 </div>
+
+                {mensaje && (
+                  <p className={`text-xs rounded-xl p-3 leading-snug ${mensaje.ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
+                    {mensaje.texto}
+                  </p>
+                )}
 
                 {showShareOptions && (
                   <div className="bg-slate-50 p-4 rounded-xl space-y-4 animate-scale-in">
@@ -556,11 +648,20 @@ export default function ContractGenerator({
             <div className="flex flex-col gap-4 mt-5 pt-3 border-t border-slate-100">
               <div className="flex gap-3">
                 <button
-                  onClick={handlePrint}
-                  className="flex-1 bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-lg text-xs transition flex items-center justify-center gap-1.5"
+                  onClick={descargarPdf} disabled={descargando}
+                  className="flex-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold py-2.5 rounded-lg text-xs transition flex items-center justify-center gap-1.5"
                 >
-                  <i className="fa-solid fa-print"></i> Imprimir / Descargar
+                  {descargando ? <><i className="fa-solid fa-circle-notch animate-spin"></i> Generando…</> : <><i className="fa-solid fa-file-pdf"></i> Descargar PDF</>}
                 </button>
+                {puedeImprimir && (
+                  <button
+                    onClick={handlePrint}
+                    className="bg-white border border-slate-300 text-slate-700 font-bold py-2.5 px-3 rounded-lg text-xs transition hover:bg-slate-50"
+                    title="Imprimir"
+                  >
+                    <i className="fa-solid fa-print"></i>
+                  </button>
+                )}
                 <button
                   onClick={() => setShowShareOptions(!showShareOptions)}
                   className={`flex-1 text-white font-bold py-2.5 rounded-lg transition text-xs flex items-center justify-center gap-1.5 ${showShareOptions ? 'bg-violet-600 hover:bg-violet-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}
