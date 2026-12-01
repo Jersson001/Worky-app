@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 // Empaquetado, no pedido a un CDN: generar el contrato tenía que
 // funcionar también sin cobertura.
 // @ts-ignore — el paquete no trae tipos.
@@ -8,6 +8,8 @@ import { FileSignature } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { nombreDeArchivoDelContrato } from '../utils/contratoPdf';
+import { construirDocumentoDelContrato, textoDelPie } from '../utils/contratoHtml';
+import { enPesosCO, formaDePagoDeLaCotizacion, rotuloDeLaCotizacion, type CotizacionAdjunta } from '../utils/cotizacionParaContrato';
 import { detectarPlataforma, esCelular } from '../utils/notificaciones';
 
 interface ContractGeneratorProps {
@@ -19,6 +21,8 @@ interface ContractGeneratorProps {
   contacts?: Array<{ id: string, clientName: string, role: string }>;
   onShareContractPdf?: (contactId: string, pdfBlob: Blob, filename: string) => Promise<void>;
   onUploadContractPdf?: (pdfBlob: Blob, filename: string) => Promise<string>;
+  /** Las cotizaciones hechas en Worky, para adjuntar una al contrato. */
+  cotizaciones?: Array<CotizacionAdjunta & { contactoId: string }>;
 }
 
 export default function ContractGenerator({
@@ -30,6 +34,7 @@ export default function ContractGenerator({
   contacts = [],
   onShareContractPdf,
   onUploadContractPdf,
+  cotizaciones = [],
 }: ContractGeneratorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [step, setStep] = useState(1);
@@ -40,8 +45,18 @@ export default function ContractGenerator({
   const [sharingWorky, setSharingWorky] = useState(false);
   const [sharingWhatsapp, setSharingWhatsapp] = useState(false);
   const [descargando, setDescargando] = useState(false);
+  /** La cotización de Worky adjunta al contrato, si se eligió una. */
+  const [cotizacionId, setCotizacionId] = useState('');
   /** Lo que pasó con el último intento de descargar o compartir. Antes los fallos solo iban a la consola. */
   const [mensaje, setMensaje] = useState<{ ok: boolean; texto: string } | null>(null);
+  /**
+   * El PDF ya generado, a la vista. Descargarlo «en silencio» no servía: en el
+   * celular el navegador lo guarda en Archivos sin enseñar nada, y quien tocaba
+   * el botón no veía que hubiera pasado algo. Con la tarjeta, el PDF aparece y se
+   * abre, se guarda o se comparte con un toque propio (que además es lo que
+   * exige el navegador para abrir ventanas y para compartir archivos).
+   */
+  const [pdfListo, setPdfListo] = useState<{ url: string; nombre: string; archivo: File; kb: number } | null>(null);
 
   const [formData, setFormData] = useState({
     contractorName: '',
@@ -101,6 +116,15 @@ export default function ContractGenerator({
     }
   }, [defaultContractorName, defaultContractorId, defaultLogo, digitalSignature, documents]);
 
+  useEffect(() => () => { if (pdfListo) URL.revokeObjectURL(pdfListo.url); }, [pdfListo]);
+
+  // La tarjeta del PDF queda al final de una pantalla larga: se lleva la vista hasta
+  // ella, o quien tocó «Descargar» no se entera de que ya está.
+  const tarjetaPdf = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (pdfListo) tarjetaPdf.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [pdfListo]);
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
@@ -117,11 +141,34 @@ export default function ContractGenerator({
     }
   };
 
+  const cotizacionAdjunta = cotizaciones.find(q => q.id === cotizacionId) ?? null;
+
+  /** Elegir una cotización rellena el cliente, el valor y la forma de pago; todo se puede corregir después. */
+  const elegirCotizacion = (id: string) => {
+    setCotizacionId(id);
+    const q = cotizaciones.find(x => x.id === id);
+    if (!q) return;
+    setFormData(prev => ({
+      ...prev,
+      clientName: q.cliente || prev.clientName,
+      clientId: q.documento || prev.clientId,
+      description: q.lineas.length === 1 ? q.lineas[0].descripcion : `Los ${q.lineas.length} ítems detallados en el cuadro siguiente`,
+      // El campo es numérico: solo dígitos. Los puntos de miles los pone el texto del contrato.
+      totalValue: String(Math.round(q.total)),
+      paymentTerms: formaDePagoDeLaCotizacion(q.anticipoPorcentaje) || prev.paymentTerms,
+    }));
+  };
+
   const generateContract = () => {
     let text = `CONTRATO DE PRESTACIÓN DE SERVICIOS DE OBRA CIVIL\n\n`;
     text += `Entre los suscritos a saber: de una parte el CONTRATISTA ${formData.contractorName.toUpperCase() || '[NOMBRE DEL CONTRATISTA]'}, identificado con CC/NIT ${formData.contractorId || '[DOCUMENTO CONTRATISTA]'} y de la otra ${formData.clientName.toUpperCase() || '[NOMBRE DEL CLIENTE]'}, identificado con CC/NIT ${formData.clientId || '[DOCUMENTO CLIENTE]'}, denominado el CLIENTE, acuerdan celebrar el presente contrato bajo las siguientes cláusulas:\n\n`;
-    text += `PRIMERA - OBJETO: El CONTRATISTA se compromete a realizar a favor del CLIENTE la siguiente obra o labor: ${formData.description || '[DESCRIPCIÓN DE LA OBRA]'}.\n\n`;
-    text += `SEGUNDA - VALOR: El valor total acordado para la ejecución de esta obra es de $${formData.totalValue || '[VALOR]'} (Moneda Corriente).\n\n`;
+    text += cotizacionAdjunta
+      ? `PRIMERA - OBJETO: El CONTRATISTA se compromete a realizar a favor del CLIENTE la siguiente obra o labor, detallada en el cuadro siguiente (cotización No. ${cotizacionAdjunta.numero || 's/n'}), que hace parte integral de este contrato: ${formData.description || '[DESCRIPCIÓN DE LA OBRA]'}.\n\n`
+      : `PRIMERA - OBJETO: El CONTRATISTA se compromete a realizar a favor del CLIENTE la siguiente obra o labor: ${formData.description || '[DESCRIPCIÓN DE LA OBRA]'}.\n\n`;
+    const valor = formData.totalValue.trim() !== '' && Number.isFinite(Number(formData.totalValue))
+      ? Math.round(Number(formData.totalValue)).toLocaleString('es-CO')
+      : formData.totalValue;
+    text += `SEGUNDA - VALOR: El valor total acordado para la ejecución de esta obra es de $${valor || '[VALOR]'} (Moneda Corriente).\n\n`;
     text += `TERCERA - FORMA DE PAGO: El CLIENTE pagará al CONTRATISTA el valor estipulado de la siguiente manera: ${formData.paymentTerms}.\n\n`;
     text += `CUARTA - TIEMPO DE EJECUCIÓN: Las labores iniciarán el ${formData.startDate || '[FECHA INICIO]'} y se estiman finalizar el ${formData.endDate || '[FECHA FIN]'}, sujeto a novedades climáticas o retrasos en entrega de materiales por parte del CLIENTE.`;
 
@@ -136,43 +183,20 @@ export default function ContractGenerator({
     setShowShareOptions(false);
   };
 
+  /** El documento con formato, a partir de lo que hay en pantalla. Lo usan la vista previa, el PDF y la impresión. */
+  const documentoHtml = () => construirDocumentoDelContrato({
+    texto: contractPreview,
+    logo: logoBase64,
+    firmaContratista: contractorSignature,
+    contratista: { nombre: formData.contractorName, documento: formData.contractorId },
+    cliente: { nombre: formData.clientName, documento: formData.clientId },
+    mostrarFirmas: showSignatureBoxes,
+    cotizacion: cotizacionAdjunta,
+  });
+
   const getContractHtmlElement = () => {
     const element = document.createElement('div');
-    const logoHtml = logoBase64 ? `<div style="text-align: center; margin-bottom: 20px;"><img src="${logoBase64}" style="max-height: 80px;" alt="Logo" /></div>` : '';
-
-    const contractorSignatureHtml = contractorSignature ? `
-      <img src="${contractorSignature}" style="max-height: 50px; max-width: 150px; object-fit: contain;" alt="Firma Contratista" />
-    ` : '';
-
-    const signatureHtml = showSignatureBoxes ? `
-      <div class="signatures">
-        <div class="signature-container">
-          <div class="signature-space">${contractorSignatureHtml}</div>
-          <div class="signature-line">Firma CONTRATISTA</div>
-        </div>
-        <div class="signature-container">
-          <div class="signature-space"></div>
-          <div class="signature-line">Firma CLIENTE</div>
-        </div>
-      </div>
-    ` : '';
-
-    element.innerHTML = `
-      <div style="font-family: Arial, sans-serif; padding: 40px; color: #000; line-height: 1.6; max-width: 800px; margin: 0 auto; background-color: #fff;">
-        <style>
-          h1 { text-align: center; font-size: 16px; margin-bottom: 30px; font-weight: bold; text-transform: uppercase; }
-          p { text-align: justify; white-space: pre-wrap; font-size: 12px; }
-          .signatures { display: flex; justify-content: space-between; margin-top: 80px; }
-          .signature-container { width: 45%; display: flex; flex-direction: column; }
-          .signature-space { height: 60px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 5px; }
-          .signature-line { border-top: 1px solid #000; padding-top: 5px; text-align: center; font-size: 12px; font-weight: bold; }
-        </style>
-        ${logoHtml}
-        <h1>CONTRATO DE PRESTACIÓN DE SERVICIOS DE OBRA CIVIL</h1>
-        <p>${contractPreview.replace('CONTRATO DE PRESTACIÓN DE SERVICIOS DE OBRA CIVIL\n\n', '')}</p>
-        ${signatureHtml}
-      </div>
-    `;
+    element.innerHTML = documentoHtml();
     return element;
   };
 
@@ -181,17 +205,40 @@ export default function ContractGenerator({
   const generatePdfBlob = async (): Promise<Blob> => {
     const element = getContractHtmlElement();
     const opt = {
-      margin: 0.5,
+      // Arriba, izquierda, abajo, derecha: abajo queda sitio para el pie.
+      margin: [0.7, 0.8, 0.95, 0.8],
       filename: nombreDeArchivo(),
       image: { type: 'jpeg', quality: 0.98 },
       html2canvas: { scale: 2, useCORS: true },
-      jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+      jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
+      // Una cláusula o las firmas no se parten entre dos páginas.
+      pagebreak: { mode: ['css', 'legacy'], avoid: ['.clausula', '.firmas'] },
     };
 
     // El paquete tipa `format` y `unit` como uniones cerradas y estas opciones
     // llegan como texto suelto. Son las válidas —carta, en pulgadas— y llevan
     // años funcionando, así que se afirma en vez de reescribir el objeto.
-    const worker = html2pdf().from(element).set(opt as any);
+    const negocio = formData.contractorName;
+    // `then` de html2pdf devuelve el mismo trabajador (se puede seguir encadenando); el tipado del
+    // paquete lo da como una promesa, así que se afirma.
+    const worker: any = (html2pdf().from(element).set(opt as any).toPdf().get('pdf') as any).then((pdf: any) => {
+      // El pie de cada página: el nombre del contrato y «Página x de y».
+      const paginas = pdf.internal.getNumberOfPages();
+      const ancho = pdf.internal.pageSize.getWidth();
+      const alto = pdf.internal.pageSize.getHeight();
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.setTextColor(107, 114, 128);
+      for (let i = 1; i <= paginas; i++) {
+        pdf.setPage(i);
+        // La unidad del documento es la pulgada: sin fijar el grosor, la línea sale de 0,2 pulgadas.
+        pdf.setLineWidth(0.006);
+        pdf.setDrawColor(214, 219, 228);
+        pdf.line(0.8, alto - 0.62, ancho - 0.8, alto - 0.62);
+        pdf.text(textoDelPie(negocio), 0.8, alto - 0.42);
+        pdf.text(`Página ${i} de ${paginas}`, ancho - 0.8, alto - 0.42, { align: 'right' });
+      }
+    });
     return await worker.output('blob');
   };
 
@@ -235,19 +282,17 @@ export default function ContractGenerator({
       }
 
       const archivo = new File([blob], nombre, { type: 'application/pdf' });
-      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-      if (esCelular(detectarPlataforma(navigator.userAgent, navigator.maxTouchPoints)) && nav.canShare?.({ files: [archivo] })) {
-        try {
-          await navigator.share({ files: [archivo], title: nombre });
-          return;
-        } catch (e) {
-          if ((e as Error).name === 'AbortError') return; // lo cerró a propósito
-          // El navegador no dejó compartir (pasa si tardó mucho en generarse): se descarga.
-        }
-      }
+      setPdfListo({ url: URL.createObjectURL(blob), nombre, archivo, kb: Math.max(1, Math.round(blob.size / 1024)) });
 
-      guardarArchivo(blob, nombre);
-      setMensaje({ ok: true, texto: 'Listo, tu contrato se descargó como PDF.' });
+      // En el computador además se guarda de una vez. En el celular no: el
+      // navegador la manda a Archivos sin avisar, y quien la pidió no la vería.
+      // Ahí se espera a que toque «Abrir», «Guardar» o «Compartir» en la tarjeta.
+      if (!esCelular(detectarPlataforma(navigator.userAgent, navigator.maxTouchPoints))) {
+        guardarArchivo(blob, nombre);
+        setMensaje({ ok: true, texto: 'Se descargó en la carpeta de Descargas de tu computador.' });
+      } else {
+        setMensaje(null);
+      }
     } catch (err) {
       console.error('Error generando el PDF del contrato:', err);
       setMensaje({ ok: false, texto: 'No se pudo generar el PDF. Revisa tu conexión e inténtalo de nuevo.' });
@@ -256,51 +301,84 @@ export default function ContractGenerator({
     }
   };
 
+  /** ¿Este navegador deja compartir un archivo? Se pregunta al pintar la tarjeta, no al generarlo. */
+  const puedeCompartirArchivo = (archivo: File): boolean => {
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    return typeof nav.canShare === 'function' && nav.canShare({ files: [archivo] });
+  };
+
+  const compartirArchivo = async () => {
+    if (!pdfListo) return;
+    try {
+      await navigator.share({ files: [pdfListo.archivo], title: pdfListo.nombre });
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') {
+        setMensaje({ ok: false, texto: 'Este navegador no dejó compartir el archivo. Usa «Guardar» y compártelo desde tus archivos.' });
+      }
+    }
+  };
+
+  /** El resultado de descargar o compartir: el mensaje y, si hay, el PDF listo. Va en las dos pantallas. */
+  const renderResultado = () => (
+    <>
+      {mensaje && (
+        <p className={`text-xs rounded-xl p-3 leading-snug ${mensaje.ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
+          {mensaje.texto}
+        </p>
+      )}
+      {pdfListo && (
+        <div ref={tarjetaPdf} className="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-3.5 space-y-3" role="status">
+          <div className="flex items-center gap-3">
+            <i className="fa-solid fa-file-pdf text-3xl text-rose-600"></i>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-slate-900 leading-tight">Tu contrato en PDF está listo</p>
+              <p className="text-xs text-slate-600 truncate">{pdfListo.nombre} · {pdfListo.kb} KB</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <a
+              href={pdfListo.url} target="_blank" rel="noopener noreferrer"
+              className="bg-white border border-slate-300 text-slate-800 font-bold py-3 rounded-lg text-sm text-center hover:bg-slate-50"
+            >
+              <i className="fa-solid fa-eye mr-1.5"></i>Abrir
+            </a>
+            <a
+              href={pdfListo.url} download={pdfListo.nombre}
+              className="bg-white border border-slate-300 text-slate-800 font-bold py-3 rounded-lg text-sm text-center hover:bg-slate-50"
+            >
+              <i className="fa-solid fa-download mr-1.5"></i>Guardar
+            </a>
+          </div>
+          {puedeCompartirArchivo(pdfListo.archivo) && (
+            <button
+              type="button" onClick={compartirArchivo}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 rounded-lg text-sm"
+            >
+              <i className="fa-solid fa-share-nodes mr-1.5"></i>Compartir el PDF
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+
   /** Imprimir sirve en el computador; en el celular no abre. */
   const puedeImprimir = !Capacitor.isNativePlatform() && !esCelular(detectarPlataforma(navigator.userAgent, navigator.maxTouchPoints));
 
   const handlePrint = () => {
     const printWindow = window.open('', '_blank');
     if (printWindow) {
-      const logoHtml = logoBase64 ? `<div style="text-align: center; margin-bottom: 20px;"><img src="${logoBase64}" style="max-height: 80px;" alt="Logo" /></div>` : '';
-
-      const contractorSignatureHtml = contractorSignature ? `
-        <img src="${contractorSignature}" style="max-height: 50px; max-width: 150px; object-fit: contain;" alt="Firma Contratista" />
-      ` : '';
-
-      const signatureHtml = showSignatureBoxes ? `
-        <div class="signatures">
-          <div class="signature-container">
-            <div class="signature-space">${contractorSignatureHtml}</div>
-            <div class="signature-line">Firma CONTRATISTA</div>
-          </div>
-          <div class="signature-container">
-            <div class="signature-space"></div>
-            <div class="signature-line">Firma CLIENTE</div>
-          </div>
-        </div>
-      ` : '';
-
       printWindow.document.write(`
         <html>
           <head>
             <title>Contrato - Worky</title>
             <style>
-              body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 40px; color: #000; line-height: 1.6; }
-              h1 { text-align: center; font-size: 18px; margin-bottom: 30px; }
-              p { text-align: justify; white-space: pre-wrap; font-size: 14px; }
-              .signatures { display: flex; justify-content: space-between; margin-top: 80px; }
-              .signature-container { width: 45%; display: flex; flex-direction: column; }
-              .signature-space { height: 60px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 5px; }
-              .signature-line { border-top: 1px solid #000; padding-top: 5px; text-align: center; font-size: 14px; font-weight: bold; }
-              @media print { body { padding: 0; } }
+              body { margin: 0; padding: 40px 48px; }
+              @media print { body { padding: 0; } @page { margin: 18mm 16mm; } }
             </style>
           </head>
           <body>
-            ${logoHtml}
-            <h1>CONTRATO DE PRESTACIÓN DE SERVICIOS DE OBRA CIVIL</h1>
-            <p>${contractPreview.replace('CONTRATO DE PRESTACIÓN DE SERVICIOS DE OBRA CIVIL\n\n', '')}</p>
-            ${signatureHtml}
+            ${documentoHtml()}
             <script>
               window.onload = () => { window.print(); window.close(); }
             </script>
@@ -386,6 +464,32 @@ export default function ContractGenerator({
 
             {step === 1 ? (
               <div className="space-y-4">
+                {/* Adjuntar una cotización hecha en Worky */}
+                {cotizaciones.length > 0 && (
+                  <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl space-y-2">
+                    <h3 className="text-xs font-bold text-emerald-700 uppercase tracking-wide flex items-center gap-1.5">
+                      <i className="fa-solid fa-paperclip"></i> Adjuntar una cotización de Worky
+                    </h3>
+                    <select
+                      value={cotizacionId} onChange={e => elegirCotizacion(e.target.value)}
+                      className="w-full bg-white text-slate-900 p-2.5 rounded-lg border border-emerald-200 outline-none text-sm"
+                    >
+                      <option value="">Sin cotización (escribiré la obra a mano)</option>
+                      {cotizaciones.map(q => (
+                        <option key={q.id} value={q.id}>{rotuloDeLaCotizacion(q)}</option>
+                      ))}
+                    </select>
+                    {cotizacionAdjunta ? (
+                      <p className="text-[11px] text-emerald-800 leading-snug">
+                        Va como cuadro dentro de la cláusula Primera: {cotizacionAdjunta.lineas.length} {cotizacionAdjunta.lineas.length === 1 ? 'ítem' : 'ítems'},
+                        total {enPesosCO(cotizacionAdjunta.total)}. Ya llené el cliente, el valor y la forma de pago; puedes corregirlos.
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-emerald-800 leading-snug">Si eliges una, el contrato trae sus ítems y su valor, sin volver a escribirlos.</p>
+                    )}
+                  </div>
+                )}
+
                 {/* Datos del Contratista */}
                 <div className="bg-slate-50 p-3 rounded-xl space-y-3">
                   <h3 className="text-xs font-bold text-blue-600 uppercase tracking-wide">Datos del Contratista</h3>
@@ -517,11 +621,7 @@ export default function ContractGenerator({
                   </button>
                 </div>
 
-                {mensaje && (
-                  <p className={`text-xs rounded-xl p-3 leading-snug ${mensaje.ok ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
-                    {mensaje.texto}
-                  </p>
-                )}
+                {renderResultado()}
 
                 {showShareOptions && (
                   <div className="bg-slate-50 p-4 rounded-xl space-y-4 animate-scale-in">
@@ -606,46 +706,16 @@ export default function ContractGenerator({
               </button>
             </div>
 
-            {/* Paper Sheet */}
-            <div className="flex-1 bg-white p-8 md:p-12 shadow-inner border border-slate-200 rounded-lg text-justify whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-800 max-w-[800px] mx-auto w-full">
-              {logoBase64 && (
-                <div className="flex justify-center mb-6">
-                  <img src={logoBase64} alt="Logo" className="max-h-16 object-contain" />
-                </div>
-              )}
-              <h1 className="text-center font-bold text-sm mb-6 text-black uppercase tracking-wide">CONTRATO DE PRESTACIÓN DE SERVICIOS DE OBRA CIVIL</h1>
-              <p className="text-justify font-sans text-xs leading-relaxed text-slate-800 mb-8 select-all">
-                {contractPreview.replace('CONTRATO DE PRESTACIÓN DE SERVICIOS DE OBRA CIVIL\n\n', '')}
-              </p>
-
-              {showSignatureBoxes && (
-                <div className="flex justify-between mt-16 pt-4 text-black">
-                  <div className="w-[45%] flex flex-col">
-                    <div className="h-16 flex items-end justify-center pb-1">
-                      {contractorSignature ? (
-                        <img src={contractorSignature} alt="Firma Contratista" className="max-h-12 max-w-full object-contain" />
-                      ) : (
-                        <div className="h-12"></div>
-                      )}
-                    </div>
-                    <div className="border-t border-slate-400 pt-1 text-center text-slate-700 font-bold text-[10px]">
-                      Firma CONTRATISTA
-                    </div>
-                  </div>
-                  <div className="w-[45%] flex flex-col">
-                    <div className="h-16 flex items-end justify-center pb-1">
-                      <div className="h-12"></div>
-                    </div>
-                    <div className="border-t border-slate-400 pt-1 text-center text-slate-700 font-bold text-[10px]">
-                      Firma CLIENTE
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+            {/* La hoja: exactamente el documento que saldrá en el PDF. El texto del
+                usuario ya viene escapado por el constructor. */}
+            <div
+              className="flex-1 bg-white p-8 md:p-12 shadow-inner border border-slate-200 rounded-lg max-w-[800px] mx-auto w-full"
+              dangerouslySetInnerHTML={{ __html: documentoHtml() }}
+            />
 
             {/* Actions inside Preview */}
             <div className="flex flex-col gap-4 mt-5 pt-3 border-t border-slate-100">
+              {renderResultado()}
               <div className="flex gap-3">
                 <button
                   onClick={descargarPdf} disabled={descargando}

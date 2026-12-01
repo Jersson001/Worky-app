@@ -52,6 +52,7 @@ import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { convienePedirPermiso, detectarPlataforma } from './utils/notificaciones';
 import { rutaDelContrato } from './utils/contratoPdf';
+import { cotizacionDesdeMensaje } from './utils/cotizacionParaContrato';
 import { AvisoGuardarEspacio } from './components/AvisoGuardarEspacio';
 import { InicioCliente } from './components/InicioCliente';
 import { DirectorioContactos } from './components/DirectorioContactos';
@@ -1100,6 +1101,19 @@ const App: React.FC = () => {
       });
     });
     return count;
+  }, [contacts, messages]);
+
+  // Las cotizaciones hechas en Worky, para adjuntarlas a un contrato. Las aprobadas primero y, dentro
+  // de cada grupo, las más nuevas arriba. Solo salen las de los chats que ya están cargados.
+  const cotizacionesParaContrato = useMemo(() => {
+    const todas: Array<ReturnType<typeof cotizacionDesdeMensaje> & { contactoId: string }> = [];
+    contacts.forEach(contact => {
+      (messages[contact.id] || []).forEach(msg => {
+        const q = cotizacionDesdeMensaje(msg, contact.clientName);
+        if (q && q.estado !== 'rechazada') todas.push({ ...q, contactoId: contact.id });
+      });
+    });
+    return todas.reverse().sort((a, b) => Number(b!.estado === 'aceptada') - Number(a!.estado === 'aceptada')) as Array<NonNullable<ReturnType<typeof cotizacionDesdeMensaje>> & { contactoId: string }>;
   }, [contacts, messages]);
 
   const hasUnreadNotifications = !notificationsRead && unreadNotificationsCount > 0;
@@ -3120,6 +3134,7 @@ ${describeError(error)}
                         contacts={contacts}
                         onShareContractPdf={handleShareContractPdf}
                         onUploadContractPdf={handleUploadContractPdf}
+                        cotizaciones={cotizacionesParaContrato}
                       />
                     </ProFeatureGuard>
                   }
