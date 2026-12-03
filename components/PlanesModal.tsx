@@ -26,7 +26,9 @@ const Punto: React.FC<{ texto: string }> = ({ texto }) => (
   </li>
 );
 
-export const PlanesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+/** Cuántos días de prueba le quedan; null si no está en prueba (venció o ya es Pro). */
+export const PlanesModal: React.FC<{ onClose: () => void; diasDePrueba?: number | null }> = ({ onClose, diasDePrueba }) => {
+  const enPrueba = typeof diasDePrueba === 'number' && diasDePrueba > 0;
   const [pidiendoKit, setPidiendoKit] = useState(false);
   // undefined mientras se pregunta; null si nunca ha pedido el kit. La oferta del
   // kit es de una sola vez: quien ya lo tiene no debe verla otra vez.
@@ -72,10 +74,16 @@ export const PlanesModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
             <i className="fa-solid fa-xmark"></i>
           </button>
           <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/30">
-            <i className="fa-solid fa-lock text-lg"></i>
+            <i className={`fa-solid ${enPrueba ? 'fa-gift' : 'fa-lock'} text-lg`}></i>
           </div>
-          <h2 className="mt-3 text-lg font-bold text-slate-900">Tu periodo de uso finalizó</h2>
-          <p className="mt-1 text-[13px] text-slate-500">Elige cómo seguir usando todas las herramientas de Worky.</p>
+          <h2 className="mt-3 text-lg font-bold text-slate-900">
+            {enPrueba ? 'Estás en tu prueba gratis' : 'Tu periodo de uso finalizó'}
+          </h2>
+          <p className="mt-1 text-[13px] text-slate-500">
+            {enPrueba
+              ? `Te quedan ${diasDePrueba} ${diasDePrueba === 1 ? 'día' : 'días'} con todo desbloqueado. Después, elige un plan para seguir.`
+              : 'Elige cómo seguir usando todas las herramientas de Worky.'}
+          </p>
         </div>
 
         <div className="p-5 space-y-4">

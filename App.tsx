@@ -3432,7 +3432,11 @@ ${describeError(error)}
       {/* «Confirmando tu pago…» al volver de Wompi (o mientras se paga dentro de la app) */}
       <PagoDeVuelta />
       <AvisoVerificarCorreo />
-      {showPlanes && <PlanesModal onClose={() => setShowPlanes(false)} />}
+      {showPlanes && (() => {
+        const fin = userProfile?.trialEndsAt ? new Date(userProfile.trialEndsAt).getTime() : null;
+        const dias = fin && fin > Date.now() ? Math.ceil((fin - Date.now()) / 86_400_000) : null;
+        return <PlanesModal onClose={() => setShowPlanes(false)} diasDePrueba={dias} />;
+      })()}
 
       {showProfileEditor && userProfile && (
         <ProfileEditor

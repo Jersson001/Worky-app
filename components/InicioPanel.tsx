@@ -308,6 +308,14 @@ export const InicioPanel: React.FC<InicioPanelProps> = ({
 }) => {
   const familia = familiaDeNegocio(userProfile?.businessType);
 
+  // El aviso de la prueba gratis y los planes. No sale para quien administra ni
+  // para quien ya paga Pro; sí en la prueba (cuántos días quedan) y al vencer.
+  const finDePrueba = userProfile?.trialEndsAt ? new Date(userProfile.trialEndsAt).getTime() : null;
+  const diasDePrueba = finDePrueba && finDePrueba > Date.now() ? Math.ceil((finDePrueba - Date.now()) / 86_400_000) : null;
+  const proVigente = !!userProfile?.isPro
+    && (!userProfile.subscriptionEndsAt || new Date(userProfile.subscriptionEndsAt).getTime() > Date.now());
+  const mostrarAvisoDePlanes = !userProfile?.isAdmin && !proVigente && !!onVerPlanes && (bloqueado || diasDePrueba !== null);
+
   // ¿Ya se publicó? Solo se pregunta si hay productos: sin ellos no hay nada que
   // publicar y la tarjeta ni lo muestra.
   const [publicado, setPublicado] = useState<boolean | null>(null);
@@ -463,6 +471,35 @@ export const InicioPanel: React.FC<InicioPanelProps> = ({
 
   return (
     <div className="w-full max-w-2xl mx-auto space-y-6">
+      {mostrarAvisoDePlanes && (
+        <button
+          type="button"
+          onClick={onVerPlanes}
+          className={`w-full rounded-2xl p-3.5 flex items-center gap-3 text-left border shadow-sm hover:shadow-md transition ${
+            bloqueado ? 'bg-amber-50 border-amber-200' : 'bg-gradient-to-r from-blue-50 to-violet-50 border-blue-100'
+          }`}
+        >
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white ${
+            bloqueado ? 'bg-amber-500' : 'bg-gradient-to-br from-blue-600 to-violet-600'
+          }`}>
+            <i className={`fa-solid ${bloqueado ? 'fa-lock' : 'fa-gift'}`}></i>
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold text-slate-900">
+              {bloqueado
+                ? 'Tu prueba gratis terminó'
+                : `Prueba gratis: te ${diasDePrueba === 1 ? 'queda 1 día' : `quedan ${diasDePrueba} días`}`}
+            </p>
+            <p className="text-[12px] text-slate-600 leading-snug">
+              {bloqueado
+                ? 'Elige un plan para volver a usar cotizaciones, contratos y más.'
+                : 'Todo Worky desbloqueado. Mira los planes para seguir después.'}
+            </p>
+          </div>
+          <span className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[12px] font-bold shrink-0">Ver planes</span>
+        </button>
+      )}
+
       {/* 1. HOY */}
       <section>
         <Titulo>Hoy</Titulo>

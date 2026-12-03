@@ -1,6 +1,6 @@
 # Estado de funcionalidades — Worky
 
-Última revisión: 8 de noviembre de 2026.
+Última revisión: 3 de diciembre de 2026.
 
 > Este documento describía el proyecto cuando corría sobre Firebase y decía que
 > los clientes no podían tener cuenta, que Storage no estaba implementado y que
@@ -1607,3 +1607,20 @@ Supabase tiene «Confirm email» apagado, así que su `email_confirmed_at` no pr
 - Funciones `correo-verificar` (con sesión; un correo por minuto; Resend, remitente `verificar@mail.ferryapp.co`) y `correo-confirmar` (sin JWT; el token es la prueba; vuelve a la app con `?correo=ok|error`).
 - `components/AvisoVerificarCorreo.tsx`: una cuenta recién creada recibe el correo sola; las demás lo piden con el botón. Quien entra con Google cuenta como verificado.
 - Necesita el secreto `RESEND_API_KEY` en Supabase.
+
+## Planes, aviso de prueba y herramientas con candado
+
+- **Prueba de 15 días** para cuentas nuevas (las 46 cuentas existentes no Pro terminan el 18/12/2026).
+- **Aviso en el Inicio** (`InicioPanel`): «Prueba gratis: te quedan N días» con botón «Ver planes»; al vencer pasa a «Tu prueba gratis terminó». No sale para el administrador ni para quien ya paga Pro.
+- **Ventana de planes** (`components/PlanesModal.tsx`): Pro por mes ($29.900, pago con Wompi), Kit NFC ($15.000 con el primer mes de Pro, una sola vez) y la alternativa de Nequi con comprobante por WhatsApp. Solo muestra lo que de verdad se puede comprar hoy.
+- **Herramientas bloqueadas** (`ProFeatureGuard`): ya no se esconden tras un bloque grande. Contrato, Cotización, Cuenta de cobro y Factura se ven igual con un candado, y al tocarlas se abren los planes. Dentro de formularios (capítulos de obra, avisos) queda el bloque con «Ver planes».
+- **Precio**: el real vive en la base (`crear_pago`, `c_precio_mes`) y se repite en `utils/datosDeCobro.ts` solo para mostrarlo. Para probar Wompi en sandbox se baja a 1.500 (mínimo de Wompi) y se vuelve a subir; las llaves guardadas en Supabase deben ser de pruebas (`pub_test_…`).
+
+## Firma y contraseñas
+
+- **Firma digital** (`SignaturePad`): el lienzo dibuja a 600×300 pero se muestra al ancho de la caja; la posición del trazo se ajusta al tamaño real, con mouse y con dedo. Antes solo una zona de la caja reconocía la firma.
+- **Contraseña nueva** (registro y cambio desde el correo): mínimo 6 caracteres, una mayúscula y un número (`utils/contrasena.ts`). Iniciar sesión no revisa la regla, para no dejar fuera cuentas anteriores. La regla vive solo en la app: Supabase no la exige por su lado.
+
+## Responsable y correo de contacto
+
+El responsable de las políticas es **WORKY APP S.A.S.**, NIT 902.112.520-1 (RUT del 29/10/2026), con correo de contacto `workyapp001@gmail.com`. Las plantillas de correo de Supabase Auth en español están en `supabase/plantillas/` y se pegan a mano en el panel; siguen pendientes de pegar, igual que el SMTP personalizado con Resend.
