@@ -50,7 +50,7 @@ BEGIN
     -- valores por defecto de la tabla. Nacer administrador no es una opción.
     NEW.is_pro               := false;
     NEW.is_admin             := false;
-    NEW.trial_ends_at        := now() + interval '30 days';
+    NEW.trial_ends_at        := now() + interval '15 days';
     NEW.subscription_ends_at := NULL;
   END IF;
 

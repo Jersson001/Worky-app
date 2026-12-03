@@ -1,6 +1,7 @@
 import { supabase, uniqueTopic } from './supabaseConfig';
 import { Message, Contact, UserStatus } from '../types';
 import { avatarDeIniciales, fotoOIniciales } from '../utils/avatar';
+import { limpiarRedes } from '../utils/enlaces';
 
 // ============ IDENTIDAD ============
 
@@ -820,6 +821,12 @@ export const saveUserProfile = async (profile: any): Promise<void> => {
       centro_comercial: profile.centroComercial,
       city: profile.city,
       country: profile.country,
+      // Las redes se limpian aquí también: solo se escriben si vienen (para no
+      // borrarlas al guardar desde una pantalla que no las edita) y siempre en su
+      // forma limpia, porque acaban como enlaces en el catálogo público.
+      ...(profile.redes !== undefined
+        ? { redes: Object.keys(limpiarRedes(profile.redes)).length ? limpiarRedes(profile.redes) : null }
+        : {}),
       // Las condiciones de la cotización viven en el perfil: son del negocio,
       // no de cada cliente. Solo se escriben si vienen, para no borrar la
       // plantilla al guardar desde una pantalla que no las edita.
@@ -905,6 +912,7 @@ export const getUserProfile = (callback: (profile: any) => void): (() => void) =
       address: data.address,
       local: data.local ?? undefined,
       centroComercial: data.centro_comercial ?? undefined,
+      redes: data.redes ?? undefined,
       city: data.city,
       country: data.country,
       isPro: data.is_pro ?? false,

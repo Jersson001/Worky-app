@@ -411,7 +411,8 @@ Por ahora solo en Bogotá (entrega en mano) y cobrada a mano por Nequi.
   un mes. También hay «Pedidos del kit NFC» para moverlos de estado (sin pagar → por enviar →
   enviado) y un formulario que la tienda puede llenar sola desde la pantalla de bloqueo, que **no
   ofrece el kit a quien ya lo tiene**.
-- Una cuenta tiene a lo sumo un pedido vivo. Wompi y el cobro automático no están: es la siguiente fase.
+- Una cuenta tiene a lo sumo un pedido vivo. El kit también se puede pagar con Wompi: ver
+  [Cobro con Wompi](#cobro-con-wompi).
 
 [supabase_pedidos_kit.sql](supabase_pedidos_kit.sql) · [pruebas](supabase_pedidos_kit.test.mjs)
 
@@ -1349,7 +1350,9 @@ llamados igual.
 - **Avisos por correo o en el navegador.** Las push existen desde el
   11/09/2026, pero solo en la app instalada —ver [Notificaciones](#notificaciones)—
   y todavía sin probar en un teléfono de verdad.
-- **Cobro automático.** Ni Wompi ni la renovación sola: el mes de Pro se activa a mano desde el panel.
+- **Renovación sola.** Wompi cobra y activa cada pago, pero el cobro no se repite solo: cada mes la
+  tienda tiene que volver a pagar. Tampoco hay todavía un botón de «Renovar» para quien sigue con Pro
+  activo (el botón sale en la pantalla de bloqueo, cuando vence).
 - **Pago ni liquidación de comisiones.** El reporte de referidos cuenta; cobrar
   y pagar sigue siendo manual (Nequi). Tampoco hay códigos que den descuento.
 - **Verificación del teléfono.** El número se guarda como texto y sirve para
@@ -1515,7 +1518,7 @@ cuenta de cobro —donde llena el campo «NIT / Cédula»— y recibo. El borrad
 la cotización se guarda en el teléfono, por contacto y por cuenta, sin las
 fotos.
 
-**Cobro mensual (05/10/2026).** La prueba gratuita dura 30 días desde el
+**Cobro mensual (05/10/2026).** La prueba gratuita dura 15 días desde el
 registro (`trial_ends_at`). Pasada, las herramientas con `ProFeatureGuard` se
 bloquean hasta que el usuario pague por Nequi y el administrador lo marque Pro.
 Pro vale hasta `subscription_ends_at`: sin fecha no vence; con fecha, deja de
@@ -1562,3 +1565,36 @@ se instala.
 6. Que un abogado lea una vez la política y los términos.
 
 Ver [GUIA-GOOGLE-PLAY-STORE.md](GUIA-GOOGLE-PLAY-STORE.md).
+
+## Cobro con Wompi
+
+La tienda paga su mes de Pro ($29.900) o su kit NFC ($15.000) con tarjeta, PSE, Nequi o Bancolombia, y
+el plan se activa solo cuando Wompi confirma. El pago por Nequi a mano sigue ahí como alternativa.
+
+- **Cómo va:** el botón «Pagar con Wompi» (en la pantalla de bloqueo y en el pedido del kit) llama a la
+  función `wompi-cobro`, que crea el pago en la base con el precio que pone **la base**, lo firma y lleva a
+  la tienda al checkout. Al volver, una tarjeta («Confirmando tu pago…») pregunta cada 4 s hasta que Wompi
+  avisa por `wompi-webhook`, que valida la firma del aviso y llama a `aplicar_pago`.
+- **Lo que se cuida:** el aviso solo se acepta con la firma buena; el monto cobrado tiene que ser el
+  pedido; un pago aprobado no se aplica dos veces (Wompi reintenta); un pago que no se pudo activar falla
+  fuerte para que Wompi reintente, en vez de quedar «aprobado» sin dar nada; la tabla `pagos` no se ve por
+  la API. Si el pedido del kit ya no estaba por pagar, el pago queda con la nota «revisar» y no regala el mes.
+- **Qué hay que tener configurado:** secretos `WOMPI_PUBLIC_KEY`, `WOMPI_PRIVATE_KEY`,
+  `WOMPI_EVENTS_SECRET` y `WOMPI_INTEGRITY_SECRET` en Supabase, y en Wompi la URL de eventos
+  `https://vdkjfogtumzoiprsvyub.supabase.co/functions/v1/wompi-webhook`. Para pasar de pruebas a
+  producción solo se cambian los 4 secretos y se repite la URL de eventos en el panel de producción.
+- **Precio del mes:** está en `supabase_wompi.sql` (`crear_pago`) y en `utils/datosDeCobro.ts`, solo para
+  mostrarlo. Si cambia, hay que cambiar los dos.
+- **El blindaje de la suscripción** (`protect_subscription_fields`) ahora deja pasar al rol de servicio,
+  porque el aviso de Wompi llega sin sesión de usuario.
+- **Sin cobertura todavía:** reembolsos y contracargos (se resuelven a mano), facturas del pago.
+
+[supabase_wompi.sql](supabase_wompi.sql) · [pruebas de la base](supabase_wompi.test.mjs) ·
+[pruebas de las firmas](supabase/functions/_shared/wompi.test.mjs)
+
+## Redes sociales y video en el catálogo
+
+- **Perfil → Redes sociales**: Instagram, Facebook, TikTok, YouTube y sitio web. Se escribe el usuario (`@mitienda`) o se pega el enlace; `utils/enlaces.ts` lo convierte en un https del dominio de esa red y avisa si no se entiende. Salen como botones en la cabecera del catálogo.
+- **Producto → Video**: un enlace (YouTube, Instagram, TikTok, Facebook, Vimeo o Google Drive). En el catálogo sale «▶ Ver video en …»; no se sube ningún archivo, así que no gasta espacio.
+- **Seguridad**: solo https y dominios permitidos; se revalida al leer el catálogo publicado y la base lo exige también (`redes_validas`, `products_video_url_https`; `supabase_redes_y_video.sql`).
+- El visor pinta lo que lee del HTML publicado: un catálogo viejo muestra redes y video solo cuando su dueño lo vuelve a publicar.

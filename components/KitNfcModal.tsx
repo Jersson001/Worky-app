@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useState } from 'react';
 import { miPedidoKit, solicitarKit, type PedidoKit } from '../services/kitNfcService';
+import { BotonPagarWompi } from './BotonPagarWompi';
 import { NEQUI_KEY, WHATSAPP_NUMBER, PRECIO_KIT_PRIMER_MES, PRECIO_MES, enPesos } from '../utils/datosDeCobro';
 
 interface Props {
@@ -91,10 +92,18 @@ export const KitNfcModal: React.FC<Props> = ({ onClose }) => {
                 <>
                   <p className="text-sm text-slate-800 font-semibold">Listo, recibimos tu pedido.</p>
                   <p className="text-xs text-slate-600 leading-snug">
-                    Para confirmarlo, transfiere <b>{enPesos(pedido.monto)}</b> a Nequi a la llave{' '}
-                    <span className="font-mono text-slate-800">{NEQUI_KEY}</span>, a nombre de{' '}
-                    <b>Ferry App SAS</b>, y mándanos el comprobante. Al confirmarlo se activa tu mes de Pro y
-                    preparamos tu kit.
+                    Para confirmarlo, paga <b>{enPesos(pedido.monto)}</b>. Al confirmarse el pago se activa tu mes
+                    de Pro y preparamos tu kit.
+                  </p>
+                  <BotonPagarWompi
+                    concepto="kit"
+                    texto={`Pagar ${enPesos(pedido.monto)} con Wompi`}
+                    className="w-full bg-gradient-to-br from-blue-600 to-blue-700 text-white text-sm font-bold py-2.5 rounded-xl shadow-md shadow-blue-500/30 disabled:opacity-60"
+                  />
+                  <p className="text-[11px] text-slate-500 leading-snug">
+                    ¿Prefieres Nequi? Transfiere a la llave{' '}
+                    <span className="font-mono text-slate-700">{NEQUI_KEY}</span>, a nombre de{' '}
+                    <b>Ferry App SAS</b>, y mándanos el comprobante.
                   </p>
                   <a
                     href={whatsapp} target="_blank" rel="noopener noreferrer"

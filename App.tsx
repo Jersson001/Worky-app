@@ -30,6 +30,7 @@ import { SignaturePad } from './components/SignaturePad';
 import { NotificationsPanel } from './components/NotificationsPanel';
 import { UserSearchModal } from './components/UserSearchModal';
 import { SharedDocumentViewer } from './components/SharedDocumentViewer';
+import { PagoDeVuelta } from './components/PagoDeVuelta';
 import { ProfileEditor } from './components/ProfileEditor';
 import { GanttChart } from './components/GanttChart';
 import { GroupsManager } from './components/GroupsManager';
@@ -47,6 +48,7 @@ import { supabase } from './services/supabaseConfig';
 import { formatCurrency, parseAmount } from './utils/currency';
 import { normalizarContactoWhatsApp } from './utils/contactoWhatsApp';
 import { CurrencyInput } from './components/chat/modals/CurrencyInput';
+import { analizarVideo, MENSAJE_DE_VIDEO, NOMBRE_DE_PLATAFORMA } from './utils/enlaces';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
@@ -1306,6 +1308,7 @@ const App: React.FC = () => {
   const [newProductImage, setNewProductImage] = useState('');
   const [newProductImages, setNewProductImages] = useState<string[]>([]);
   const [newProductCategory, setNewProductCategory] = useState('');
+  const [newProductVideo, setNewProductVideo] = useState('');
   /** Cuántas fotos se están reduciendo ahora mismo, para no parecer colgado. */
   const [fotosProcesando, setFotosProcesando] = useState(0);
   /** Guardando el producto: subir las fotos tarda, y el botón debe decirlo. */
@@ -2129,6 +2132,15 @@ const App: React.FC = () => {
       return;
     }
 
+    // El video es opcional, pero si se escribe algo tiene que ser un enlace que
+    // se entienda: no se guarda a medias ni se descarta en silencio.
+    const videoEscrito = newProductVideo.trim();
+    const videoEntendido = videoEscrito ? analizarVideo(videoEscrito) : null;
+    if (videoEscrito && !videoEntendido) {
+      alert(MENSAJE_DE_VIDEO);
+      return;
+    }
+
     // Las fotos van a Storage y en el producto queda solo su dirección. Antes
     // se guardaban aquí mismo en base64: seis productos eran 7,5 MB que la app
     // se bajaba enteros antes de pintar el catálogo.
@@ -2175,7 +2187,9 @@ ${describeError(error)}
         description: newProductDescription,
         image: mainImage,
         images: productImages,
-        categoryId: newProductCategory || undefined
+        categoryId: newProductCategory || undefined,
+        // '' (y no undefined) para que al borrar el enlace se borre también en la base.
+        videoUrl: videoEntendido?.url ?? ''
       };
     } else {
       productToSave = {
@@ -2186,7 +2200,8 @@ ${describeError(error)}
         description: newProductDescription,
         image: mainImage,
         images: productImages,
-        categoryId: newProductCategory || undefined
+        categoryId: newProductCategory || undefined,
+        videoUrl: videoEntendido?.url ?? ''
       };
     }
 
@@ -2221,6 +2236,7 @@ ${describeError(error)}
     setNewProductImage('');
     setNewProductImages([]);
     setNewProductCategory('');
+    setNewProductVideo('');
     setEditingProduct(null);
     setShowProductForm(false);
   };
@@ -2303,6 +2319,7 @@ ${describeError(error)}
     setNewProductImage(product.image);
     setNewProductImages(product.images || []);
     setNewProductCategory(product.categoryId || '');
+    setNewProductVideo(product.videoUrl || '');
     setCatalogView('products');
   };
 
@@ -3407,6 +3424,9 @@ ${describeError(error)}
         <AdminPanel onClose={() => setShowAdminPanel(false)} />
       )}
 
+      {/* «Confirmando tu pago…» al volver de Wompi (o mientras se paga dentro de la app) */}
+      <PagoDeVuelta />
+
       {showProfileEditor && userProfile && (
         <ProfileEditor
           userProfile={userProfile}
@@ -3494,7 +3514,7 @@ ${describeError(error)}
                   <i className="fa-solid fa-qrcode"></i>
                   <span className="hidden sm:inline">Compartir</span>
                 </button>
-              <button onClick={() => { setShowCatalogManager(false); setCatalogView('folders'); setSelectedCategory(null); setEditingProduct(null); setNewProductName(''); setNewProductPrice(''); setNewProductStock(''); setNewProductDescription(''); setNewProductImage(''); setNewProductImages([]); setNewProductCategory(''); setNewCategoryName(''); setNewCategoryIcon('fa-box'); setNewCategoryCoverImage(''); setShowCategoryForm(false); }} className="text-white/80 hover:text-white text-2xl">
+              <button onClick={() => { setShowCatalogManager(false); setCatalogView('folders'); setSelectedCategory(null); setEditingProduct(null); setNewProductName(''); setNewProductPrice(''); setNewProductStock(''); setNewProductDescription(''); setNewProductImage(''); setNewProductImages([]); setNewProductCategory(''); setNewProductVideo(''); setNewCategoryName(''); setNewCategoryIcon('fa-box'); setNewCategoryCoverImage(''); setShowCategoryForm(false); }} className="text-white/80 hover:text-white text-2xl">
                 <i className="fa-solid fa-times"></i>
               </button>
               </div>
@@ -3541,7 +3561,7 @@ ${describeError(error)}
                       setSelectedCategory(null);
                     }
                     cerrarFormularioCarpeta();
-                    setShowProductForm(false); setEditingProduct(null); setNewProductName(''); setNewProductPrice(''); setNewProductStock(''); setNewProductDescription(''); setNewProductImage(''); setNewProductImages([]);
+                    setShowProductForm(false); setEditingProduct(null); setNewProductName(''); setNewProductPrice(''); setNewProductStock(''); setNewProductDescription(''); setNewProductImage(''); setNewProductImages([]); setNewProductVideo('');
                   }}
                   className="mb-4 text-purple-700 hover:text-purple-800 font-bold text-base flex items-center gap-2 py-2"
                 >
@@ -3650,6 +3670,7 @@ ${describeError(error)}
                             setNewProductDescription('');
                             setNewProductImage('');
                             setNewProductImages([]);
+                            setNewProductVideo('');
                           }}
                           className="text-slate-400 hover:text-slate-600 text-xl"
                         >
@@ -3725,6 +3746,29 @@ ${describeError(error)}
                           className="w-full bg-white p-3 rounded-lg border border-slate-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-100 outline-none resize-none"
                           rows={2}
                         />
+                      </div>
+
+                      <div className="mb-4">
+                        <label className="block text-sm font-semibold text-slate-600 mb-2">
+                          Video del producto
+                          <span className="text-xs text-slate-400 ml-2">(opcional, pega un enlace)</span>
+                        </label>
+                        <input
+                          type="url"
+                          inputMode="url"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          placeholder="https://www.youtube.com/watch?v=…"
+                          value={newProductVideo}
+                          onChange={e => setNewProductVideo(e.target.value)}
+                          className="w-full bg-white p-3 rounded-lg border border-slate-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-100 outline-none"
+                        />
+                        {newProductVideo.trim() && (() => {
+                          const v = analizarVideo(newProductVideo.trim());
+                          return v
+                            ? <p className="text-xs text-emerald-600 mt-1">Video de {NOMBRE_DE_PLATAFORMA[v.plataforma]} reconocido. Tus clientes lo verán como «Ver video» en el catálogo.</p>
+                            : <p className="text-xs text-rose-600 mt-1">{MENSAJE_DE_VIDEO}</p>;
+                        })()}
                       </div>
 
                       <div className="mb-4">

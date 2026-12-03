@@ -37,6 +37,11 @@ export interface UserProfileData {
    */
   local?: string;
   centroComercial?: string;
+  /**
+   * Las redes sociales del negocio, que salen como íconos en la vitrina pública.
+   * Cada una es una dirección https ya limpia (ver utils/enlaces.ts).
+   */
+  redes?: import('./utils/enlaces').Redes;
   city?: string;
   country?: string;
   isPro?: boolean;
@@ -96,6 +101,11 @@ export interface Product {
   description: string;
   stock?: number;
   categoryId?: string;
+  /**
+   * Un video del producto en otra plataforma (YouTube, Instagram, TikTok…).
+   * Es un enlace: el video no se sube a Worky, así que no gasta espacio.
+   */
+  videoUrl?: string;
 }
 
 export interface ProductCategory {

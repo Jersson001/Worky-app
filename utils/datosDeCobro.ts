@@ -1,4 +1,4 @@
-/** A dónde se paga hoy, a mano. Cuando entre Wompi, esto deja de mostrarse. */
+/** El pago a mano por Nequi: queda como alternativa al pago con Wompi. */
 export const NEQUI_KEY = '0091829443';
 export const WHATSAPP_NUMBER = '573142036659';
 

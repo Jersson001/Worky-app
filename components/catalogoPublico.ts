@@ -26,6 +26,7 @@ import {
 import { haceCuanto } from '../utils/avisos';
 import { supabase } from '../services/supabaseConfig';
 import { guardarTienda, leerTiendas, quitarTienda } from '../utils/tiendasGuardadas';
+import { analizarVideo, esHttps, NOMBRE_DE_PLATAFORMA } from '../utils/enlaces';
 
 interface ProductoDelCatalogo {
   nombre: string;
@@ -34,6 +35,8 @@ interface ProductoDelCatalogo {
   precio: string;
   /** Todas sus fotos. La primera es la principal. */
   fotos: string[];
+  /** El enlace a su video, ya comprobado, y cómo se llama la plataforma. */
+  video?: { url: string; plataforma: string };
 }
 
 interface CarpetaDelCatalogo {
@@ -51,6 +54,8 @@ interface Catalogo {
   ubicacion?: string;
   ciudad?: string;
   logo?: string;
+  /** Las redes del negocio, solo con direcciones https. */
+  redes?: Array<{ nombre: string; url: string }>;
   carpetas: CarpetaDelCatalogo[];
   /** Lo que no está en ninguna carpeta, o los catálogos planos enteros. */
   sueltos: ProductoDelCatalogo[];
@@ -150,6 +155,17 @@ const etiquetaDe = (producto: string, i: number): string =>
 export const leerCatalogo = (html: string): Catalogo => {
   const doc = new DOMParser().parseFromString(html, 'text/html');
 
+  /**
+   * El video de una tarjeta. El HTML lo publica el vendedor, así que NO se
+   * confía en el enlace tal cual: se vuelve a analizar y solo pasa si es un video
+   * de una plataforma conocida, y lo que se pinta es la forma limpia que sale de
+   * ahí, no lo que traía la página.
+   */
+  const videoDe = (card: Element): ProductoDelCatalogo['video'] => {
+    const v = analizarVideo(card.querySelector('.video a')?.getAttribute('href') || '');
+    return v ? { url: v.url, plataforma: NOMBRE_DE_PLATAFORMA[v.plataforma] } : undefined;
+  };
+
   const leerProducto = (card: Element): ProductoDelCatalogo => ({
     nombre: card.querySelector('h3')?.textContent?.trim() || 'Producto',
     // El HTML publicado ya la lleva en `.desc`; el visor no la leía.
@@ -158,6 +174,7 @@ export const leerCatalogo = (html: string): Catalogo => {
     // Todas las <img> de la tarjeta: en el catálogo nuevo son la principal y sus
     // miniaturas; en los publicados antes, la única que había.
     fotos: [...card.querySelectorAll('img')].map(i => i.getAttribute('src') || '').filter(Boolean),
+    video: videoDe(card),
   });
 
   // Nombre y portada se buscan en la cabecera de la propia carpeta: con
@@ -194,8 +211,12 @@ export const leerCatalogo = (html: string): Catalogo => {
   return {
     negocio: header?.querySelector('h1')?.textContent?.trim() || 'el vendedor',
     ubicacion: texto('p.ubicacion'),
-    ciudad: texto('p.ciudad') ?? texto('p:not(.ubicacion)'),
+    ciudad: texto('p.ciudad') ?? texto('p:not(.ubicacion):not(.redes)'),
     logo: header?.querySelector('img')?.getAttribute('src') || undefined,
+    redes: [...(header?.querySelectorAll('.redes a') ?? [])]
+      .map(a => ({ nombre: a.textContent?.trim() || '', url: a.getAttribute('href') || '' }))
+      .filter(r => r.nombre && esHttps(r.url))
+      .slice(0, 8),
     carpetas,
     sueltos,
   };
@@ -265,6 +286,25 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
       ? `<p style="font-size:.9rem;font-weight:600;margin:6px 0 0">📍 ${escaparHtml(cat.ubicacion)}</p>`
       : '') +
     (cat.ciudad ? `<p style="opacity:.85;font-size:.88rem;margin:4px 0 0">${escaparHtml(cat.ciudad)}</p>` : '');
+
+  // Las redes del negocio, como píldoras. Se crean con el DOM y no con texto: el
+  // enlace va a `href` ya comprobado como https, nunca dentro de un innerHTML.
+  if (cat.redes?.length) {
+    const fila = document.createElement('div');
+    fila.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px';
+    cat.redes.forEach(r => {
+      const a = document.createElement('a');
+      a.href = r.url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.textContent = r.nombre;
+      a.style.cssText =
+        'color:#fff;text-decoration:none;font-size:.78rem;font-weight:600;padding:5px 12px;' +
+        'border:1px solid rgba(255,255,255,.6);border-radius:999px';
+      fila.appendChild(a);
+    });
+    cabecera.appendChild(fila);
+  }
 
   // ── Chatear, siempre a la vista ───────────────────────────────────────────
   const barraChat = document.createElement('div');
@@ -553,6 +593,16 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
         ? 'font-size:.95rem;font-weight:600;margin:0;line-height:1.35;white-space:pre-line'
         : 'font-size:.85rem;color:#64748b;margin:0;line-height:1.35;white-space:pre-line';
       cuerpo.appendChild(nota);
+    }
+
+    if (p.video) {
+      const enlace = document.createElement('a');
+      enlace.href = p.video.url;
+      enlace.target = '_blank';
+      enlace.rel = 'noopener noreferrer';
+      enlace.textContent = `▶ Ver video en ${p.video.plataforma}`;
+      enlace.style.cssText = 'font-size:.85rem;font-weight:600;color:#2563eb;text-decoration:none';
+      cuerpo.appendChild(enlace);
     }
 
     if (p.precio) {

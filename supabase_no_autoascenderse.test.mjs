@@ -32,7 +32,7 @@ await db.exec(`
     business_name text,
     is_admin boolean NOT NULL DEFAULT false,
     is_pro boolean NOT NULL DEFAULT false,
-    trial_ends_at timestamptz NOT NULL DEFAULT (now() + interval '30 days'),
+    trial_ends_at timestamptz NOT NULL DEFAULT (now() + interval '15 days'),
     subscription_ends_at timestamptz
   );
   CREATE FUNCTION public.is_current_user_admin() RETURNS boolean
@@ -63,7 +63,7 @@ ok('pidio ser admin y NO lo es',  p.is_admin === false, `is_admin=${p.is_admin}`
 ok('pidio ser pro y NO lo es',    p.is_pro === false,   `is_pro=${p.is_pro}`);
 ok('no se regalo suscripcion',    p.subscription_ends_at === null);
 ok('conserva lo que si es suyo',  p.business_name === 'Muebles Ana');
-ok('su prueba dura 30 dias',      p.trial_ends_at !== null);
+ok('su prueba dura 15 dias',      p.trial_ends_at !== null);
 
 console.log('\n— editarlo despues (UPDATE) —');
 await db.query(`UPDATE public.user_profiles SET is_admin=true, is_pro=true, business_name='Ana SAS' WHERE id=$1`, [ANA]);

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { KitNfcModal } from './KitNfcModal';
+import { BotonPagarWompi } from './BotonPagarWompi';
 import { miPedidoKit, type PedidoKit } from '../services/kitNfcService';
 import { NEQUI_KEY, WHATSAPP_NUMBER, PRECIO_KIT_PRIMER_MES, PRECIO_MES, enPesos } from '../utils/datosDeCobro';
 const WHATSAPP_MESSAGE = 'Hola, ya realicé el pago por Nequi para seguir usando Worky. Adjunto el comprobante.';
@@ -58,11 +59,16 @@ export default function ProFeatureGuard({ isPro, trialEndsAt, subscriptionEndsAt
         <div>
           <p className="text-slate-900 text-xs font-bold">Tu periodo de uso finalizó</p>
           <p className="text-slate-500 text-[11px] mt-1">
-            Para seguir usando esta herramienta, transfiere {enPesos(PRECIO_MES)} a Nequi a la llave{' '}
-            <span className="font-mono text-slate-700">{NEQUI_KEY}</span>, a nombre de{' '}
-            <span className="font-semibold text-slate-700">Ferry App SAS</span>.
+            Para seguir usando esta herramienta, paga tu mes de Pro ({enPesos(PRECIO_MES)}). Se activa solo al
+            confirmarse el pago.
           </p>
         </div>
+        <BotonPagarWompi concepto="pro_mes" texto={`Pagar ${enPesos(PRECIO_MES)} con Wompi`} />
+        <p className="text-slate-400 text-[10px]">
+          ¿Prefieres Nequi? Transfiere a la llave{' '}
+          <span className="font-mono text-slate-600">{NEQUI_KEY}</span>, a nombre de{' '}
+          <span className="font-semibold text-slate-600">Ferry App SAS</span>, y envía el comprobante.
+        </p>
         {pedido === null && (
           <button
             type="button"

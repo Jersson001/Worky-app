@@ -18,6 +18,9 @@ export const saveProduct = async (product: Product): Promise<void> => {
       images: product.images,
       description: product.description,
       stock: product.stock,
+      // Quitar el video es mandar null; si no se toca, el campo ni viaja y no se
+      // borra el de un producto editado desde una versión que no lo conocía.
+      ...(product.videoUrl !== undefined ? { video_url: product.videoUrl || null } : {}),
     });
 
     if (error) throw error;
@@ -85,6 +88,7 @@ const loadProducts = async (
       description: p.description,
       stock: p.stock,
       categoryId: p.category_id,
+      videoUrl: p.video_url ?? undefined,
     }));
 
     callback(products);

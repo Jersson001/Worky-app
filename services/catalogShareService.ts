@@ -15,6 +15,7 @@ import { getCurrentUserId } from './messagingService';
 import { Product, ProductCategory, UserProfileData } from '../types';
 import { carpetasPrincipales, subcarpetasDe } from '../utils/carpetas';
 import { codificarDestino, leerDestino } from '../utils/destinoTrasEntrar';
+import { analizarVideo, NOMBRE_DE_PLATAFORMA, redesParaMostrar, type Redes } from '../utils/enlaces';
 
 /**
  * La app publicada. El destino por defecto de todo lo que se comparte.
@@ -637,6 +638,29 @@ const fotosDe = (p: Product): string[] =>
  * repetirla dentro de un visor aparte. Con las fotos incrustadas como data URL,
  * duplicarlas duplicaría el peso de la instantánea.
  */
+/**
+ * «▶ Ver video en YouTube»: el enlace del video de un producto, o nada.
+ *
+ * Solo sale si es un video que se reconoce de una plataforma conocida (el mismo
+ * análisis que al guardarlo): aquí se vuelve a comprobar porque este HTML lo ve
+ * cualquiera y el dato podría venir de una versión vieja o de la base sin pasar
+ * por el formulario.
+ */
+const enlaceDeVideo = (url?: string | null): string => {
+  const video = url ? analizarVideo(url) : null;
+  if (!video) return '';
+  return `<p class="video"><a href="${esc(video.url)}" target="_blank" rel="noopener noreferrer">▶ Ver video en ${esc(NOMBRE_DE_PLATAFORMA[video.plataforma])}</a></p>`;
+};
+
+/** Los íconos de redes de la cabecera: solo direcciones https, como texto (sin fuentes de íconos). */
+const enlacesDeRedes = (redes?: Redes): string => {
+  const lista = redesParaMostrar(redes);
+  if (!lista.length) return '';
+  return `<p class="redes">${lista
+    .map(({ red, url }) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" data-red="${red.id}">${esc(red.nombre)}</a>`)
+    .join('')}</p>`;
+};
+
 const productCard = (p: Product): string => {
   const [principal, ...resto] = fotosDe(p);
   const visor = (src: string, alt: string, clase: string) =>
@@ -659,6 +683,7 @@ const productCard = (p: Product): string => {
         <div class="card-body">
           <h3>${esc(p.name)}</h3>
           ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
+          ${enlaceDeVideo(p.videoUrl)}
           ${p.price ? `<p class="precio">${money(p.price)}</p>` : '<p class="precio sin-precio">Consultar precio</p>'}
         </div>
       </article>`;
@@ -717,7 +742,7 @@ const porCarpeta = (products: Product[], categories: ProductCategory[]): Grupo[]
  */
 export const buildCatalogHtml = (
   profile: Pick<UserProfileData,
-    'businessName' | 'ownerName' | 'phone' | 'city' | 'businessLogo' | 'address' | 'local' | 'centroComercial'>,
+    'businessName' | 'ownerName' | 'phone' | 'city' | 'businessLogo' | 'address' | 'local' | 'centroComercial' | 'redes'>,
   products: Product[],
   userId?: string,
   categories: ProductCategory[] = [],
@@ -789,6 +814,10 @@ export const buildCatalogHtml = (
   header h1{font-size:1.5rem;font-weight:700}
   header p{opacity:.85;font-size:.9rem;margin-top:4px}
   header p.ubicacion{opacity:.95;font-weight:600}
+  header p.redes{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px;opacity:1}
+  header p.redes a{color:#fff;text-decoration:none;font-size:.78rem;font-weight:600;padding:5px 12px;border:1px solid rgba(255,255,255,.6);border-radius:999px}
+  .card p.video{font-size:.82rem}
+  .card p.video a{color:#2563eb;font-weight:600;text-decoration:none}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;margin:20px 0}
   .card{background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.1);display:flex;flex-direction:column}
   .card img{width:100%;height:180px;object-fit:cover;display:block}
@@ -885,6 +914,7 @@ export const buildCatalogHtml = (
     <h1>${negocio}</h1>
     ${ubicacion ? `<p class="ubicacion">${ubicacion}</p>` : ''}
     ${profile.city ? `<p class="ciudad">${esc(profile.city)}</p>` : ''}
+    ${enlacesDeRedes(profile.redes)}
   </header>
 
   <div class="barra-chat">
@@ -970,13 +1000,13 @@ export const publishCatalogForCurrentUser = async (
     const userId = getCurrentUserId();
     const { data, error } = await supabase
       .from('products')
-      .select('id, name, price, image, images, description, category_id')
+      .select('id, name, price, image, images, description, category_id, video_url')
       .eq('user_id', userId);
 
     if (error) throw error;
     if (!data?.length) return null;
 
-    const productos = data.map((p: any) => ({ ...p, categoryId: p.category_id })) as Product[];
+    const productos = data.map((p: any) => ({ ...p, categoryId: p.category_id, videoUrl: p.video_url ?? undefined })) as Product[];
 
     // Las carpetas son secundarias: si fallan, el catálogo sale plano, que es
     // como salía hasta ahora. Perder la publicación entera por esto sería peor.

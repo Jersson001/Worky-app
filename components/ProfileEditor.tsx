@@ -4,6 +4,7 @@ import { UserProfileData } from '../types';
 import { normalizarContactoWhatsApp } from '../utils/contactoWhatsApp';
 import { EMPRESA, URL_PRIVACIDAD, URL_TERMINOS, avisoDerechos } from '../utils/legal';
 import { CampoContrasena } from './CampoContrasena';
+import { REDES, leerRed, type RedSocial } from '../utils/enlaces';
 
 interface ProfileEditorProps {
   userProfile: UserProfileData;
@@ -65,7 +66,23 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
   const [country, setCountry] = useState(userProfile.country || 'Colombia');
   const [profilePhoto, setProfilePhoto] = useState(userProfile.profilePhoto || '');
   const [saving, setSaving] = useState(false);
-  
+  // Lo que la persona escribe en cada red, tal cual. Se entiende y se limpia al
+  // guardar (utils/enlaces.ts); mientras tanto se avisa del que no sirve.
+  const [redesEscritas, setRedesEscritas] = useState<Record<RedSocial, string>>(() => ({
+    instagram: userProfile.redes?.instagram ?? '',
+    facebook: userProfile.redes?.facebook ?? '',
+    tiktok: userProfile.redes?.tiktok ?? '',
+    youtube: userProfile.redes?.youtube ?? '',
+    web: userProfile.redes?.web ?? '',
+  }));
+  const [verErroresDeRedes, setVerErroresDeRedes] = useState(false);
+  const erroresDeRedes = Object.fromEntries(
+    REDES.map(({ id }) => {
+      const r = leerRed(id, redesEscritas[id]);
+      return [id, 'motivo' in r ? r.motivo : ''];
+    }),
+  ) as Record<RedSocial, string>;
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
 
@@ -100,6 +117,18 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
   };
 
   const handleSave = () => {
+    // Una red que no se entiende no se guarda a medias ni se descarta en silencio:
+    // se le dice cuál es y no se cierra el perfil.
+    if (Object.values(erroresDeRedes).some(Boolean)) {
+      setVerErroresDeRedes(true);
+      return;
+    }
+    const redes: UserProfileData['redes'] = {};
+    for (const { id } of REDES) {
+      const r = leerRed(id, redesEscritas[id]);
+      if ('url' in r && r.url) redes[id] = r.url;
+    }
+
     setSaving(true);
     const updatedProfile: UserProfileData = {
       ...userProfile,
@@ -113,6 +142,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
       address,
       local,
       centroComercial,
+      redes,
       city,
       country,
       profilePhoto
@@ -445,6 +475,45 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
                   placeholder="Colombia"
                 />
               </div>
+            </div>
+          </div>
+
+          {/* Sección: Redes sociales
+              Salen como botones en la cabecera del catálogo público. Se puede
+              escribir el usuario (@mitienda) o pegar el enlace. */}
+          <div className="space-y-4 pt-4 border-t border-slate-200">
+            <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+              <i className="fa-solid fa-share-nodes text-indigo-600"></i>
+              Redes sociales
+            </h3>
+            <p className="text-xs text-slate-500 -mt-2">
+              Aparecen en tu vitrina para que tus clientes te sigan. Escribe tu usuario o pega el enlace.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {REDES.map(({ id, nombre, icono, ejemplo }) => (
+                <div key={id}>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    <i className={`${icono} mr-1.5 text-slate-500`}></i>{nombre}
+                  </label>
+                  <input
+                    type="text"
+                    inputMode={id === 'web' ? 'url' : 'text'}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    value={redesEscritas[id]}
+                    onChange={(e) => setRedesEscritas((prev) => ({ ...prev, [id]: e.target.value }))}
+                    className={`w-full p-3 bg-slate-50 border rounded-xl outline-none focus:ring-2 transition text-slate-900 font-medium placeholder-slate-400 ${
+                      verErroresDeRedes && erroresDeRedes[id]
+                        ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20'
+                        : 'border-slate-200 focus:border-indigo-500 focus:ring-indigo-500/20'
+                    }`}
+                    placeholder={ejemplo}
+                  />
+                  {verErroresDeRedes && erroresDeRedes[id] && (
+                    <p className="text-xs text-rose-600 mt-1">{erroresDeRedes[id]}</p>
+                  )}
+                </div>
+              ))}
             </div>
           </div>
 
