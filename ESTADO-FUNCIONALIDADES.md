@@ -34,7 +34,7 @@ fecha, y a quien aceptó una anterior habrá que volver a pedírsela.
 Los dos documentos están en `public/`, así que Vite los copia al build y
 Capacitor los empaqueta: los enlaces funcionan dentro de la app y sin conexión.
 El perfil tiene además un apartado **Legal** con los documentos, quién responde
-por la aplicación —Ferry App S.A.S., con su NIT y su correo—, el aviso de
+por la aplicación —Worky App S.A.S., con su NIT y su correo—, el aviso de
 derechos y la solicitud de eliminación de cuenta, que Play exige a toda
 aplicación con cuentas.
 
@@ -1416,7 +1416,7 @@ conexión, que es cuando más importa que la app arranque bien.
 
 ## Publicación
 
-Worky lo publica **Ferry App S.A.S.**, NIT 902.028.115-2, con domicilio en
+Worky lo publica **Worky App S.A.S.**, NIT 902.112.520-1, con domicilio en
 Bogotá. Sus datos están en `utils/legal.ts`, que es de donde los leen el
 registro, el apartado Legal del perfil y los documentos.
 

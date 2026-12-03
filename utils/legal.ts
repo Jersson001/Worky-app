@@ -9,14 +9,14 @@
 
 /** Quién publica Worky. Del RUT, no de memoria. */
 export const EMPRESA = {
-  razonSocial: 'FERRY APP S.A.S.',
-  nit: '902.028.115-2',
+  razonSocial: 'WORKY APP S.A.S.',
+  nit: '902.112.520-1',
   // No es la del RUT: esa es la casa del representante legal y estas páginas
   // las ve cualquiera que abra la app. La Ley 1581 sí pide una dirección del
   // responsable, así que va esta, de correspondencia.
   direccion: 'Calle 22J No. 114A 46',
   ciudad: 'Bogotá D.C., Colombia',
-  correo: 'contacto@ferryapp.co',
+  correo: 'workyapp001@gmail.com',
 } as const;
 
 /**
@@ -37,9 +37,10 @@ export const URL_TERMINOS = '/terminos.html';
  * Al cambiar los documentos se sube esta fecha, y a quien aceptó una versión
  * anterior habrá que volver a pedírsela.
  */
+// 2026-12-02: el responsable pasa a ser WORKY APP S.A.S. (RUT del 29/10/2026).
 // 2026-09-20: la política añade el token de notificaciones y a Google como
 // encargado, para el aviso y para «Inicia sesión con Google».
-export const VERSION_POLITICAS = '2026-09-20';
+export const VERSION_POLITICAS = '2026-12-02';
 
 /** El año del aviso de derechos: arranca en el de la constitución. */
 export const ANIO_INICIAL = 2025;

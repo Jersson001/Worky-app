@@ -384,7 +384,7 @@ Google Play puede gestionar la firma por ti:
 
 ### 5.1 Política de privacidad — **ya está escrita**
 
-Está en [public/privacidad.html](public/privacidad.html), a nombre de Ferry App
+Está en [public/privacidad.html](public/privacidad.html), a nombre de Worky App
 S.A.S., redactada sobre la Ley 1581 de 2012 y sobre lo que la app guarda de
 verdad, no sobre una plantilla. Los términos, en
 [public/terminos.html](public/terminos.html).

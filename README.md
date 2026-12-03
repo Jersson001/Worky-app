@@ -5,7 +5,7 @@ cotizaciones y facturas, y control de proyectos y gastos.
 
 React + TypeScript + Vite sobre Supabase, empaquetada para Android con Capacitor.
 
-La publica **Ferry App S.A.S.** (NIT 902.028.115-2). Sus datos legales viven en
+La publica **Worky App S.A.S.** (NIT 902.112.520-1). Sus datos legales viven en
 [utils/legal.ts](utils/legal.ts), y la política de privacidad y los términos en
 `public/`, de donde Vite los copia al build y Capacitor los empaqueta.
 
