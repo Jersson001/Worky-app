@@ -31,6 +31,7 @@ import { NotificationsPanel } from './components/NotificationsPanel';
 import { UserSearchModal } from './components/UserSearchModal';
 import { SharedDocumentViewer } from './components/SharedDocumentViewer';
 import { PagoDeVuelta } from './components/PagoDeVuelta';
+import { AvisoVerificarCorreo } from './components/AvisoVerificarCorreo';
 import { ProfileEditor } from './components/ProfileEditor';
 import { GanttChart } from './components/GanttChart';
 import { GroupsManager } from './components/GroupsManager';
@@ -3426,6 +3427,7 @@ ${describeError(error)}
 
       {/* «Confirmando tu pago…» al volver de Wompi (o mientras se paga dentro de la app) */}
       <PagoDeVuelta />
+      <AvisoVerificarCorreo />
 
       {showProfileEditor && userProfile && (
         <ProfileEditor

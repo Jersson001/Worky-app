@@ -1598,3 +1598,12 @@ el plan se activa solo cuando Wompi confirma. El pago por Nequi a mano sigue ah�
 - **Producto → Video**: un enlace (YouTube, Instagram, TikTok, Facebook, Vimeo o Google Drive). En el catálogo sale «▶ Ver video en …»; no se sube ningún archivo, así que no gasta espacio.
 - **Seguridad**: solo https y dominios permitidos; se revalida al leer el catálogo publicado y la base lo exige también (`redes_validas`, `products_video_url_https`; `supabase_redes_y_video.sql`).
 - El visor pinta lo que lee del HTML publicado: un catálogo viejo muestra redes y video solo cuando su dueño lo vuelve a publicar.
+
+## Verificación de correo
+
+Supabase tiene «Confirm email» apagado, así que su `email_confirmed_at` no prueba nada (cualquier correo, real o no, quedaba «confirmado»). La verificación es propia, como en Ferry: se entra de una vez y un aviso amarillo («Verifica tu correo electrónico», con «Reenviar») queda arriba hasta confirmar. No bloquea nada.
+
+- `supabase_verificar_correo.sql`: `correo_verificaciones` (token en hash, 24 h) y `correos_verificados`; la app solo puede leer su propia fila.
+- Funciones `correo-verificar` (con sesión; un correo por minuto; Resend, remitente `verificar@mail.ferryapp.co`) y `correo-confirmar` (sin JWT; el token es la prueba; vuelve a la app con `?correo=ok|error`).
+- `components/AvisoVerificarCorreo.tsx`: una cuenta recién creada recibe el correo sola; las demás lo piden con el botón. Quien entra con Google cuenta como verificado.
+- Necesita el secreto `RESEND_API_KEY` en Supabase.
