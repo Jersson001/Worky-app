@@ -73,6 +73,9 @@ interface InicioPanelProps {
   onOpenAdmin: () => void;
   /** El generador de contratos trae su propio botón y su propio modal. */
   contratoSlot: React.ReactNode;
+  /** Prueba vencida y sin Pro: cotización, cuenta de cobro y factura llevan candado. */
+  bloqueado?: boolean;
+  onVerPlanes?: () => void;
 }
 
 /** Trazo de todos los iconos del Inicio. Fino: con el grueso de Font Awesome varios no se entendían. */
@@ -143,14 +146,23 @@ const Documento: React.FC<{
   /** Fondo del icono, sólido y saturado: es lo que distingue un documento de otro. */
   color: string;
   onClick: (t: DocumentoDelInicio) => void;
-}> = ({ tipo, titulo, subtitulo, tip, icono: Icono, color, onClick }) => (
+  /** Con la prueba vencida y sin Pro: se ve igual, con un candado, y al tocarla salen los planes. */
+  bloqueado?: boolean;
+  onVerPlanes?: () => void;
+}> = ({ tipo, titulo, subtitulo, tip, icono: Icono, color, onClick, bloqueado, onVerPlanes }) => (
   <button
     type="button"
-    onClick={() => onClick(tipo)}
+    onClick={() => (bloqueado && onVerPlanes ? onVerPlanes() : onClick(tipo))}
+    aria-label={bloqueado ? `${titulo}: herramienta de Pro, ver planes` : undefined}
     className="bg-white p-3.5 rounded-xl transition shadow-sm hover:shadow-md flex flex-col items-center gap-2 relative group"
   >
-    <Tip text={tip} />
-    <div className={`w-11 h-11 rounded-xl ${color} flex items-center justify-center text-white shadow-md`}>
+    <Tip text={bloqueado ? 'Herramienta de Pro: toca para ver los planes' : tip} />
+    {bloqueado && (
+      <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-slate-900/80 text-white flex items-center justify-center shadow">
+        <i className="fa-solid fa-lock text-[10px]"></i>
+      </span>
+    )}
+    <div className={`w-11 h-11 rounded-xl ${color} flex items-center justify-center text-white shadow-md ${bloqueado ? 'opacity-60' : ''}`}>
       <Icono size={22} strokeWidth={TRAZO} />
     </div>
     <div className="text-center">
@@ -292,7 +304,7 @@ const Vitrina: React.FC<{
 export const InicioPanel: React.FC<InicioPanelProps> = ({
   contacts, totalSinLeer, userProfile, productCount, folderCount,
   onOpenChats, onOpenChat, onCrearDocumento, onOpenFinancials, onOpenCatalog, onAddProduct, onShareQr, onOpenWallet,
-  onOpenGantt, onOpenStatus, onOpenGroups, onOpenTiendas, onOpenAvisos, onOpenOpiniones, onNewContact, onOpenContactos, onOpenAdmin, contratoSlot,
+  onOpenGantt, onOpenStatus, onOpenGroups, onOpenTiendas, onOpenAvisos, onOpenOpiniones, onNewContact, onOpenContactos, onOpenAdmin, contratoSlot, bloqueado, onVerPlanes,
 }) => {
   const familia = familiaDeNegocio(userProfile?.businessType);
 
@@ -542,11 +554,11 @@ export const InicioPanel: React.FC<InicioPanelProps> = ({
         <Titulo>Cotizar y cobrar</Titulo>
         <div className="grid grid-cols-2 min-[480px]:grid-cols-4 gap-2.5">
           <Documento tipo="quote" titulo="Cotización" subtitulo="Propuesta con precios" tip="Crea ofertas en segundos con imágenes y en PDF"
-            icono={FileText} color="bg-rey-600 shadow-rey-600/30" onClick={onCrearDocumento} />
+            icono={FileText} color="bg-rey-600 shadow-rey-600/30" onClick={onCrearDocumento} bloqueado={bloqueado} onVerPlanes={onVerPlanes} />
           <Documento tipo="collection_account" titulo="Cuenta de cobro" subtitulo="Cobro sin IVA" tip="Crea una cuenta de cobro según proyecto asignado"
-            icono={HandCoins} color="bg-emerald-600 shadow-emerald-600/30" onClick={onCrearDocumento} />
+            icono={HandCoins} color="bg-emerald-600 shadow-emerald-600/30" onClick={onCrearDocumento} bloqueado={bloqueado} onVerPlanes={onVerPlanes} />
           <Documento tipo="invoice" titulo="Factura" subtitulo="Con IVA, para empresas" tip="Documento con IVA para empresas"
-            icono={Receipt} color="bg-violet-700 shadow-violet-700/30" onClick={onCrearDocumento} />
+            icono={Receipt} color="bg-violet-700 shadow-violet-700/30" onClick={onCrearDocumento} bloqueado={bloqueado} onVerPlanes={onVerPlanes} />
           {/* El botón del contrato es del generador: se estira para igualar la
               altura de las otras baldosas, que llevan un renglón más. */}
           <div className="relative group [&>button]:h-full [&>button]:justify-center">

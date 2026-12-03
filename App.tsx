@@ -12,7 +12,8 @@ import { carpetasPrincipales, carpetasEnOrden, esPrincipal, etiquetaDeCarpeta, i
 import { TarjetaCarpeta } from './components/catalogo/TarjetaCarpeta';
 import { FormularioCarpeta } from './components/catalogo/FormularioCarpeta';
 import ContractGenerator from './components/ContractGenerator';
-import ProFeatureGuard from './components/ProFeatureGuard';
+import ProFeatureGuard, { tieneAcceso } from './components/ProFeatureGuard';
+import { PlanesModal } from './components/PlanesModal';
 import AdminPanel from './components/AdminPanel';
 import CatalogShareModal from './components/CatalogShareModal';
 import { getSharedDocument } from './services/whatsappService';
@@ -1310,6 +1311,7 @@ const App: React.FC = () => {
   const [newProductImages, setNewProductImages] = useState<string[]>([]);
   const [newProductCategory, setNewProductCategory] = useState('');
   const [newProductVideo, setNewProductVideo] = useState('');
+  const [showPlanes, setShowPlanes] = useState(false);
   /** Cuántas fotos se están reduciendo ahora mismo, para no parecer colgado. */
   const [fotosProcesando, setFotosProcesando] = useState(0);
   /** Guardando el producto: subir las fotos tarda, y el botón debe decirlo. */
@@ -3106,6 +3108,8 @@ ${describeError(error)}
               />
               ) : (
                 <InicioPanel
+                  bloqueado={!tieneAcceso(userProfile?.isPro, userProfile?.trialEndsAt, userProfile?.subscriptionEndsAt, userProfile?.isAdmin)}
+                  onVerPlanes={() => setShowPlanes(true)}
                   contacts={contacts}
                   totalSinLeer={totalSinLeer}
                   userProfile={userProfile}
@@ -3142,7 +3146,7 @@ ${describeError(error)}
                   onOpenContactos={() => setShowContactos(true)}
                   onOpenAdmin={() => setShowAdminPanel(true)}
                   contratoSlot={
-                    <ProFeatureGuard isPro={userProfile?.isPro} trialEndsAt={userProfile?.trialEndsAt} subscriptionEndsAt={userProfile?.subscriptionEndsAt} esAdmin={userProfile?.isAdmin}>
+                    <ProFeatureGuard variante="ficha" isPro={userProfile?.isPro} trialEndsAt={userProfile?.trialEndsAt} subscriptionEndsAt={userProfile?.subscriptionEndsAt} esAdmin={userProfile?.isAdmin}>
                       <ContractGenerator
                         defaultContractorName={userProfile?.ownerName || userProfile?.businessName || ''}
                         defaultContractorId={userProfile?.nit || ''}
@@ -3428,6 +3432,7 @@ ${describeError(error)}
       {/* «Confirmando tu pago…» al volver de Wompi (o mientras se paga dentro de la app) */}
       <PagoDeVuelta />
       <AvisoVerificarCorreo />
+      {showPlanes && <PlanesModal onClose={() => setShowPlanes(false)} />}
 
       {showProfileEditor && userProfile && (
         <ProfileEditor

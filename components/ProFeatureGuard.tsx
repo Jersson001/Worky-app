@@ -1,9 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { KitNfcModal } from './KitNfcModal';
-import { BotonPagarWompi } from './BotonPagarWompi';
-import { miPedidoKit, type PedidoKit } from '../services/kitNfcService';
-import { NEQUI_KEY, WHATSAPP_NUMBER, PRECIO_KIT_PRIMER_MES, PRECIO_MES, enPesos } from '../utils/datosDeCobro';
-const WHATSAPP_MESSAGE = 'Hola, ya realicé el pago por Nequi para seguir usando Worky. Adjunto el comprobante.';
+import React, { useState } from 'react';
+import { PlanesModal } from './PlanesModal';
 
 interface ProFeatureGuardProps {
   isPro?: boolean;
@@ -11,6 +7,13 @@ interface ProFeatureGuardProps {
   subscriptionEndsAt?: string | null;
   /** El administrador de la plataforma nunca se bloquea por fechas. */
   esAdmin?: boolean;
+  /**
+   * Cómo se ve cuando está bloqueado:
+   *  - 'bloque' (por defecto): un aviso en lugar del contenido; para formularios.
+   *  - 'ficha': la misma ficha de la herramienta, con un candado, que al tocarla
+   *    abre los planes. No se esconde el nombre ni el icono de la herramienta.
+   */
+  variante?: 'bloque' | 'ficha';
   children: React.ReactNode;
 }
 
@@ -30,74 +33,57 @@ export const tieneAcceso = (
   return trialActive || proActive;
 };
 
-export default function ProFeatureGuard({ isPro, trialEndsAt, subscriptionEndsAt, esAdmin, children }: ProFeatureGuardProps) {
-  const [pidiendoKit, setPidiendoKit] = useState(false);
+export default function ProFeatureGuard({ isPro, trialEndsAt, subscriptionEndsAt, esAdmin, variante = 'bloque', children }: ProFeatureGuardProps) {
+  const [verPlanes, setVerPlanes] = useState(false);
   const conAcceso = tieneAcceso(isPro, trialEndsAt, subscriptionEndsAt, esAdmin);
-  // undefined mientras se pregunta; null si nunca ha pedido el kit. Solo importa
-  // cuando la pantalla es la de bloqueo: la oferta del kit es de una sola vez, y
-  // quien ya lo tiene —pagado de palabra o por la app— no debe verla otra vez.
-  const [pedido, setPedido] = useState<PedidoKit | null | undefined>(undefined);
-  useEffect(() => {
-    if (conAcceso) return;
-    let vigente = true;
-    miPedidoKit().then((p) => { if (vigente) setPedido(p); });
-    return () => { vigente = false; };
-  }, [conAcceso]);
 
   if (conAcceso) {
     return <>{children}</>;
   }
 
-  const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
+  const planes = verPlanes && <PlanesModal onClose={() => setVerPlanes(false)} />;
+
+  if (variante === 'ficha') {
+    return (
+      <div className="relative w-full h-full">
+        {/* La ficha se ve, pero no se puede usar: lo que se toca es el candado. */}
+        <div className="opacity-60 pointer-events-none select-none h-full" aria-hidden="true" inert>
+          {children}
+        </div>
+        <button
+          type="button"
+          onClick={() => setVerPlanes(true)}
+          aria-label="Herramienta de Pro: ver planes"
+          className="absolute inset-0 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+        >
+          <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-slate-900/80 text-white flex items-center justify-center shadow">
+            <i className="fa-solid fa-lock text-[10px]"></i>
+          </span>
+        </button>
+        {planes}
+      </div>
+    );
+  }
 
   return (
-    <div className="bg-gradient-to-br from-blue-50 via-white to-violet-50 p-3 rounded-xl shadow-sm h-full">
-      <div className="flex flex-col items-center gap-2 text-center">
+    <div className="bg-gradient-to-br from-blue-50 via-white to-violet-50 p-4 rounded-xl border border-slate-100">
+      <div className="flex flex-col items-center gap-3 text-center">
         <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-blue-500/30">
           <i className="fa-solid fa-lock text-lg"></i>
         </div>
         <div>
-          <p className="text-slate-900 text-xs font-bold">Tu periodo de uso finalizó</p>
-          <p className="text-slate-500 text-[11px] mt-1">
-            Para seguir usando esta herramienta, paga tu mes de Pro ({enPesos(PRECIO_MES)}). Se activa solo al
-            confirmarse el pago.
-          </p>
+          <p className="text-slate-900 text-sm font-bold">Esta herramienta es de Pro</p>
+          <p className="text-slate-500 text-xs mt-1">Tu periodo de uso finalizó. Mira los planes para seguir.</p>
         </div>
-        <BotonPagarWompi concepto="pro_mes" texto={`Pagar ${enPesos(PRECIO_MES)} con Wompi`} />
-        <p className="text-slate-400 text-[10px]">
-          ¿Prefieres Nequi? Transfiere a la llave{' '}
-          <span className="font-mono text-slate-600">{NEQUI_KEY}</span>, a nombre de{' '}
-          <span className="font-semibold text-slate-600">Ferry App SAS</span>, y envía el comprobante.
-        </p>
-        {pedido === null && (
-          <button
-            type="button"
-            onClick={() => setPidiendoKit(true)}
-            className="mt-1 w-full bg-gradient-to-br from-blue-600 to-blue-700 text-white text-xs font-bold py-2 px-3 rounded-lg shadow-md shadow-blue-500/30 hover:shadow-lg transition"
-          >
-            Activa Pro con tu kit NFC · {enPesos(PRECIO_KIT_PRIMER_MES)}
-          </button>
-        )}
-        {pedido?.estado === 'solicitado' && (
-          <button
-            type="button"
-            onClick={() => setPidiendoKit(true)}
-            className="mt-1 w-full bg-white border border-blue-200 text-blue-700 text-xs font-bold py-2 px-3 rounded-lg"
-          >
-            Ver mi pedido del kit
-          </button>
-        )}
-        <a
-          href={whatsappUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-1 w-full bg-gradient-to-br from-emerald-500 to-emerald-600 text-white text-xs font-bold py-2 px-3 rounded-lg shadow-md shadow-emerald-500/30 hover:shadow-lg transition flex items-center justify-center gap-2"
+        <button
+          type="button"
+          onClick={() => setVerPlanes(true)}
+          className="w-full bg-gradient-to-br from-blue-600 to-blue-700 text-white text-sm font-bold py-2.5 px-4 rounded-xl shadow-md shadow-blue-500/30 hover:shadow-lg transition"
         >
-          <i className="fa-brands fa-whatsapp"></i>
-          Ya pagué, enviar comprobante
-        </a>
+          Ver planes
+        </button>
       </div>
-      {pidiendoKit && <KitNfcModal onClose={() => setPidiendoKit(false)} />}
+      {planes}
     </div>
   );
 }
