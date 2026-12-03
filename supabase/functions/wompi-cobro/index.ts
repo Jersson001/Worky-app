@@ -1,7 +1,7 @@
 /**
  * Empieza un cobro con Wompi y devuelve la dirección del checkout.
  *
- * La app dice solo QUÉ quiere pagar («pro_mes» o «kit»). El precio lo pone la
+ * La app dice solo QUÉ quiere pagar («inicial_mes», «pro_mes», «empresa_mes» o «kit»). El precio lo pone la
  * base (`crear_pago`), y aquí se firma ese monto con el secreto de integridad,
  * que nunca sale del servidor. Si el teléfono pudiera mandar el monto, cualquiera
  * pagaría un mes de Pro por un peso.
@@ -27,6 +27,9 @@ const CORS = {
 const responder = (cuerpo: Record<string, unknown>, status = 200) =>
   new Response(JSON.stringify(cuerpo), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
+/** Lo que se puede pagar. El precio de cada uno lo pone la base (`crear_pago`). */
+const CONCEPTOS = ['inicial_mes', 'pro_mes', 'empresa_mes', 'kit'];
+
 const VOLVER_A_POR_DEFECTO = 'https://worky.ferryapp.co/';
 
 Deno.serve(async (req) => {
@@ -43,7 +46,7 @@ Deno.serve(async (req) => {
     if (!autorizacion) return responder({ error: 'Entra a tu cuenta para pagar' }, 401);
 
     const { concepto } = await req.json().catch(() => ({}));
-    if (concepto !== 'pro_mes' && concepto !== 'kit') {
+    if (!CONCEPTOS.includes(concepto)) {
       return responder({ error: 'No sé qué quieres pagar' }, 400);
     }
 

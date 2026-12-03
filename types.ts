@@ -45,6 +45,8 @@ export interface UserProfileData {
   city?: string;
   country?: string;
   isPro?: boolean;
+  /** En qué plan de pago está: 'inicial', 'pro' o 'empresa'. Sin plan de pago, no viene. */
+  plan?: 'inicial' | 'pro' | 'empresa';
   trialEndsAt?: string | null;
   subscriptionEndsAt?: string | null;
   isAdmin?: boolean;

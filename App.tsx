@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { ShoppingBag } from 'lucide-react';
 import Tip from './components/ui/Tip';
 import { ChatList } from './components/ChatList';
 import { ChatWindow } from './components/ChatWindow';
@@ -8,8 +9,7 @@ import { PublicarAvisoModal } from './components/PublicarAvisoModal';
 import { OpinionesModal } from './components/OpinionesModal';
 import { InicioPanel } from './components/InicioPanel';
 import { rutaInternaDe, yaSeAbrioHace, recordarEnlaceAbierto } from './utils/enlacesDeLaApp';
-import { carpetasPrincipales, carpetasEnOrden, esPrincipal, etiquetaDeCarpeta, idsDeCarpeta, subcarpetasDe, SIN_CARPETA, estaSinCarpeta, productosVisibles, carpetaParaProductoNuevo } from './utils/carpetas';
-import { TarjetaCarpeta } from './components/catalogo/TarjetaCarpeta';
+import { carpetasPrincipales, carpetasEnOrden, esPrincipal, etiquetaDeCarpeta, subcarpetasDe, SIN_CARPETA, estaSinCarpeta, productosVisibles, carpetaParaProductoNuevo } from './utils/carpetas';
 import { FormularioCarpeta } from './components/catalogo/FormularioCarpeta';
 import ContractGenerator from './components/ContractGenerator';
 import ProFeatureGuard, { tieneAcceso } from './components/ProFeatureGuard';
@@ -19,7 +19,7 @@ import CatalogShareModal from './components/CatalogShareModal';
 import { getSharedDocument } from './services/whatsappService';
 import { referidoPendiente, olvidarReferido } from './utils/referido';
 import { sincronizarSeguidas } from './services/avisosService';
-import { recordarVendedorDeLaUrl, destinoTrasEntrar, olvidarDestinoTrasEntrar, vendedorPendiente, olvidarVendedorPendiente, pedidoPendiente, olvidarPedidoPendiente, llegoInvitado, olvidarLlegadaInvitada, olvidarRegistroPedido, invitacionPendiente, olvidarInvitacion, reclamarInvitacion, recordarDocumentoDeLaUrl, documentoPendiente, olvidarDocumentoPendiente, WORKY_APP_URL } from './services/catalogShareService';
+import { recordarVendedorDeLaUrl, destinoTrasEntrar, olvidarDestinoTrasEntrar, vendedorPendiente, olvidarVendedorPendiente, pedidoPendiente, olvidarPedidoPendiente, llegoInvitado, olvidarLlegadaInvitada, olvidarRegistroPedido, invitacionPendiente, olvidarInvitacion, reclamarInvitacion, recordarDocumentoDeLaUrl, documentoPendiente, olvidarDocumentoPendiente, publishCatalog, WORKY_APP_URL } from './services/catalogShareService';
 import { uploadFileForChat } from './services/storageService';
 import { describeError } from './utils/errorMessage';
 import { leerImagenReducida } from './utils/imagen';
@@ -1298,6 +1298,7 @@ const App: React.FC = () => {
   const [startCamera, setStartCamera] = useState(false);
   const [showCatalogManager, setShowCatalogManager] = useState(false);
   const [showCatalogShare, setShowCatalogShare] = useState(false);
+  const [catalogRefreshKey, setCatalogRefreshKey] = useState(0);
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
@@ -1326,6 +1327,7 @@ const App: React.FC = () => {
   /** Carpeta que se está editando. Sin esto, guardar siempre creaba una nueva. */
   const [editingCategory, setEditingCategory] = useState<ProductCategory | null>(null);
   const [catalogView, setCatalogView] = useState<'folders' | 'products'>('folders');
+  const [catalogSearch, setCatalogSearch] = useState('');
   const [viewingImage, setViewingImage] = useState<string | null>(null);
   const [viewingImageIndex, setViewingImageIndex] = useState<number>(0);
   const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
@@ -2208,14 +2210,24 @@ ${describeError(error)}
       };
     }
 
+    const nextProducts = editingProduct
+      ? products.map(p => (p.id === editingProduct.id ? productToSave : p))
+      : [...products, productToSave];
+
     try {
       await saveProduct(productToSave);
       setGuardandoProducto(false);
       // El listener de Firebase actualizará el estado automáticamente
-      if (editingProduct) {
-        setProducts(prev => prev.map(p => p.id === editingProduct.id ? productToSave : p));
-      } else {
-        setProducts(prev => [...prev, productToSave]);
+      setProducts(nextProducts);
+      if (uidSesion) {
+        void publishCatalog(
+          uidSesion,
+          userProfile ?? ({ businessName: '', ownerName: '', phone: '' } as any),
+          nextProducts,
+          categories,
+        )
+          .then(() => setCatalogRefreshKey(k => k + 1))
+          .catch(() => { /* si falla en segundo plano, sigue usable en el editor */ });
       }
     } catch (error) {
       setGuardandoProducto(false);
@@ -2223,11 +2235,7 @@ ${describeError(error)}
       // Se muestra en pantalla igual para no perder lo escrito, pero hay que
       // avisar: antes se actualizaba en silencio y el producto parecía
       // guardado hasta que recargabas y ya no estaba.
-      if (editingProduct) {
-        setProducts(prev => prev.map(p => p.id === editingProduct.id ? productToSave : p));
-      } else {
-        setProducts(prev => [...prev, productToSave]);
-      }
+      setProducts(nextProducts);
       const detalle = describeError(error);
       alert(`El producto no se pudo guardar en el servidor y se perderá al recargar.\n\nDetalle: ${detalle}`);
     }
@@ -2250,10 +2258,23 @@ ${describeError(error)}
       // servidor, que llega cuando termina de recargar la lista entera: el
       // producto seguía a la vista un buen rato después de borrarlo.
       const antes = products;
-      setProducts(prev => prev.filter(p => p.id !== id));
+      const restantes = antes.filter(p => p.id !== id);
+      setProducts(restantes);
 
       try {
         await deleteProduct(id);
+        if (uidSesion && restantes.length > 0) {
+          void publishCatalog(
+            uidSesion,
+            userProfile ?? ({ businessName: '', ownerName: '', phone: '' } as any),
+            restantes,
+            categories,
+          )
+            .then(() => setCatalogRefreshKey(k => k + 1))
+            .catch(() => {});
+        } else {
+          setCatalogRefreshKey(k => k + 1);
+        }
       } catch (error) {
         // Si no se pudo borrar, vuelve a su sitio: peor es que parezca
         // borrado y reaparezca al recargar.
@@ -2318,7 +2339,10 @@ ${describeError(error)}
     setNewProductName(product.name);
     setNewProductPrice(product.price ? String(product.price) : '');
     setNewProductStock(product.stock?.toString() || '');
-    setNewProductDescription(product.description);
+    const desc = product.description && !/^error al analizar la imagen\.?$/i.test(product.description.trim())
+      ? product.description
+      : '';
+    setNewProductDescription(desc);
     setNewProductImage(product.image);
     setNewProductImages(product.images || []);
     setNewProductCategory(product.categoryId || '');
@@ -2441,12 +2465,9 @@ ${describeError(error)}
 
   // ── Carpetas y subcarpetas en el gestor del catálogo ──
   const catSeleccionada = selectedCategory ? categories.find(c => c.id === selectedCategory) : undefined;
-  const volverASuMadre = !!catSeleccionada && !esPrincipal(catSeleccionada, categories);
-  const madreSeleccionada = volverASuMadre ? categories.find(c => c.id === catSeleccionada!.parentId) : undefined;
 
   // Sin carpetas no hay nada que elegir: el gestor se abre directo en los productos.
   const hayCarpetas = categories.length > 0;
-  const vistaDelCatalogo: 'folders' | 'products' = catalogView === 'folders' && !hayCarpetas ? 'products' : catalogView;
   const productosSinCarpeta = products.filter(p => estaSinCarpeta(p, categories));
   const productosAbiertos: Product[] = productosVisibles<Product>(products, selectedCategory, categories);
   const nombreAbierto = selectedCategory === SIN_CARPETA
@@ -2486,43 +2507,6 @@ ${describeError(error)}
             .filter(c => c.id !== editingCategory.id)
             .map(c => ({ id: c.id, nombre: c.name })),
         } : undefined}
-      />
-    );
-  };
-
-  /** Entra a una carpeta: sus productos y, si es principal, las carpetas de adentro. */
-  const abrirCarpeta = (id: string) => {
-    setSelectedCategory(id);
-    setNewProductCategory(id);
-    setCatalogView('products');
-    cerrarFormularioCarpeta();
-  };
-
-  /** Abre el formulario de producto sin carpeta elegida; se escoge en el propio formulario. */
-  const agregarProductoSinCarpeta = () => {
-    setCatalogView('products');
-    setSelectedCategory(null);
-    setNewProductCategory('');
-    cerrarFormularioCarpeta();
-    setShowProductForm(true);
-  };
-
-  /** La tarjeta de una carpeta o subcarpeta. Una principal cuenta también lo de sus subcarpetas. */
-  const renderTarjetaCarpeta = (category: ProductCategory) => {
-    const esMadre = esPrincipal(category, categories);
-    const idsDentro = esMadre ? idsDeCarpeta(categories, category.id) : [category.id];
-    const categoryProducts = products.filter(p => !!p.categoryId && idsDentro.includes(p.categoryId));
-    return (
-      <TarjetaCarpeta
-        key={category.id}
-        nombre={category.name}
-        portada={category.coverImage}
-        fotos={categoryProducts.slice(0, 4).map(p => p.image)}
-        icono={category.icon}
-        color={category.color}
-        productos={categoryProducts.length}
-        dentro={esMadre ? subcarpetasDe(categories, category.id).length : 0}
-        onAbrir={() => abrirCarpeta(category.id)}
       />
     );
   };
@@ -3110,6 +3094,7 @@ ${describeError(error)}
                 <InicioPanel
                   bloqueado={!tieneAcceso(userProfile?.isPro, userProfile?.trialEndsAt, userProfile?.subscriptionEndsAt, userProfile?.isAdmin)}
                   onVerPlanes={() => setShowPlanes(true)}
+                  catalogRefreshKey={catalogRefreshKey}
                   contacts={contacts}
                   totalSinLeer={totalSinLeer}
                   userProfile={userProfile}
@@ -3435,7 +3420,7 @@ ${describeError(error)}
       {showPlanes && (() => {
         const fin = userProfile?.trialEndsAt ? new Date(userProfile.trialEndsAt).getTime() : null;
         const dias = fin && fin > Date.now() ? Math.ceil((fin - Date.now()) / 86_400_000) : null;
-        return <PlanesModal onClose={() => setShowPlanes(false)} diasDePrueba={dias} />;
+        return <PlanesModal onClose={() => setShowPlanes(false)} diasDePrueba={dias} planActual={userProfile?.isPro ? (userProfile.plan ?? 'pro') : null} />;
       })()}
 
       {showProfileEditor && userProfile && (
@@ -3506,36 +3491,97 @@ ${describeError(error)}
       })()}
 
       {/* Catalog Manager Modal */}
-      {showCatalogManager && (
-        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl max-h-[90vh] overflow-hidden flex flex-col animate-scale-in">
-            <div className="bg-gradient-to-r from-purple-500 to-purple-600 p-6 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
-                  <i className="fa-solid fa-box-open text-white text-xl"></i>
+      {showCatalogManager && (() => {
+        const qCat = catalogSearch
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .trim();
+        const productosFiltrados = qCat
+          ? productosAbiertos.filter(p => {
+              const nom = (p.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+              const desc = (p.description || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+              return nom.includes(qCat) || desc.includes(qCat);
+            })
+          : productosAbiertos;
+        const usaStockAdmin = products.some(x => (x.stock ?? 0) > 0);
+        const cerrarGestorCatalogo = () => {
+          setShowCatalogManager(false);
+          setCatalogView('folders');
+          setCatalogSearch('');
+          setSelectedCategory(null);
+          setEditingProduct(null);
+          setShowProductForm(false);
+          setNewProductName('');
+          setNewProductPrice('');
+          setNewProductStock('');
+          setNewProductDescription('');
+          setNewProductImage('');
+          setNewProductImages([]);
+          setNewProductCategory('');
+          setNewProductVideo('');
+          setNewCategoryName('');
+          setNewCategoryIcon('fa-box');
+          setNewCategoryCoverImage('');
+          setShowCategoryForm(false);
+        };
+
+        return (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center sm:p-4 animate-fade-in">
+          <div className="bg-white w-full h-full sm:h-auto sm:max-w-4xl sm:max-h-[90vh] sm:rounded-2xl sm:border sm:border-slate-200 shadow-2xl overflow-hidden flex flex-col animate-scale-in">
+            {/* Header blanco con borde inferior sutil + "+ Nuevo producto" arriba a la derecha */}
+            <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-2 flex-shrink-0">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center flex-shrink-0">
+                  <ShoppingBag size={20} strokeWidth={1.75} />
                 </div>
-                <h2 className="text-white text-xl font-bold">Catálogo de Productos</h2>
+                <div className="min-w-0">
+                  <h2 className="text-slate-900 text-base sm:text-xl font-bold tracking-tight truncate">Catálogo de Productos</h2>
+                  <p className="text-xs text-slate-500">{products.length} {products.length === 1 ? 'producto' : 'productos'}</p>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-shrink-0">
                 <button
+                  type="button"
                   onClick={() => setShowCatalogShare(true)}
                   title="Compartir catálogo con QR"
-                  className="bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded-xl font-bold text-sm transition flex items-center gap-2"
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 min-h-[40px] rounded-xl font-semibold text-sm transition flex items-center gap-1.5"
                 >
                   <i className="fa-solid fa-qrcode"></i>
-                  <span className="hidden sm:inline">Compartir</span>
+                  <span className="hidden sm:inline">QR</span>
                 </button>
-              <button onClick={() => { setShowCatalogManager(false); setCatalogView('folders'); setSelectedCategory(null); setEditingProduct(null); setNewProductName(''); setNewProductPrice(''); setNewProductStock(''); setNewProductDescription(''); setNewProductImage(''); setNewProductImages([]); setNewProductCategory(''); setNewProductVideo(''); setNewCategoryName(''); setNewCategoryIcon('fa-box'); setNewCategoryCoverImage(''); setShowCategoryForm(false); }} className="text-white/80 hover:text-white text-2xl">
-                <i className="fa-solid fa-times"></i>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingProduct(null);
+                    setNewProductName('');
+                    setNewProductPrice('');
+                    setNewProductStock('');
+                    setNewProductDescription('');
+                    setNewProductImage('');
+                    setNewProductImages([]);
+                    setNewProductVideo('');
+                    setNewProductCategory(carpetaParaProductoNuevo(selectedCategory));
+                    setShowProductForm(true);
+                  }}
+                  className="bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-3.5 min-h-[40px] rounded-xl font-semibold text-sm transition flex items-center gap-1.5"
+                >
+                  <i className="fa-solid fa-plus"></i>
+                  <span>Nuevo producto</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={cerrarGestorCatalogo}
+                  aria-label="Cerrar"
+                  className="bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-700 w-10 h-10 rounded-xl flex items-center justify-center text-lg transition"
+                >
+                  <i className="fa-solid fa-times"></i>
+                </button>
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6">
-
-              {/* Productos que aún llevan las fotos dentro del dato: son los
-                  que hacen que el catálogo tarde en abrir. Se ofrece pasarlas
-                  a Storage, que es lo que ya hacen los nuevos. */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#F8FAFC]">
+              {/* Alerta de fotos pesadas */}
               {productosPesados.length > 0 && (
                 <div className="mb-4 p-4 bg-amber-50 border border-amber-200 rounded-xl flex items-center gap-3 flex-wrap">
                   <i className="fa-solid fa-gauge-high text-amber-500 text-lg"></i>
@@ -3550,7 +3596,7 @@ ${describeError(error)}
                   <button
                     onClick={handleAligerarFotos}
                     disabled={aligerando}
-                    className="bg-amber-500 text-white px-4 py-2 rounded-lg font-bold text-sm hover:bg-amber-600 transition disabled:opacity-60 disabled:cursor-not-allowed"
+                    className="bg-amber-500 text-white px-4 min-h-[44px] rounded-xl font-semibold text-sm hover:bg-amber-600 transition disabled:opacity-60 disabled:cursor-not-allowed"
                   >
                     {aligerando ? (
                       <><i className="fa-solid fa-circle-notch fa-spin mr-2"></i>Aligerando…</>
@@ -3559,116 +3605,108 @@ ${describeError(error)}
                 </div>
               )}
 
-              {/* Volver: solo si hay carpetas a las que volver. */}
-              {vistaDelCatalogo === 'products' && hayCarpetas && (
+              {/* Buscador rápido + acción de carpeta */}
+              <div className="flex flex-col sm:flex-row gap-2.5 mb-3">
+                <div className="relative flex-1">
+                  <i className="fa-solid fa-magnifying-glass text-slate-400 text-sm absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                  <input
+                    type="search"
+                    value={catalogSearch}
+                    onChange={e => setCatalogSearch(e.target.value)}
+                    placeholder="Buscar producto por nombre o descripción..."
+                    className="w-full min-h-[44px] bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-900 placeholder-slate-400 outline-none focus:border-[#2563EB] transition"
+                  />
+                </div>
                 <button
-                  onClick={() => {
-                    // Desde una subcarpeta se vuelve a su carpeta, no al principio.
-                    if (volverASuMadre && catSeleccionada?.parentId) {
-                      setSelectedCategory(catSeleccionada.parentId);
-                      setNewProductCategory(catSeleccionada.parentId);
-                    } else {
-                      setCatalogView('folders');
-                      setSelectedCategory(null);
-                    }
-                    cerrarFormularioCarpeta();
-                    setShowProductForm(false); setEditingProduct(null); setNewProductName(''); setNewProductPrice(''); setNewProductStock(''); setNewProductDescription(''); setNewProductImage(''); setNewProductImages([]); setNewProductVideo('');
-                  }}
-                  className="mb-4 text-purple-700 hover:text-purple-800 font-bold text-base flex items-center gap-2 py-2"
+                  type="button"
+                  onClick={() => (showCategoryForm && !editingCategory ? cerrarFormularioCarpeta() : abrirFormularioNuevaCarpeta(catSeleccionada && esPrincipal(catSeleccionada, categories) ? catSeleccionada.id : undefined))}
+                  className="min-h-[44px] bg-white text-slate-700 border border-slate-200 px-4 rounded-xl text-sm font-semibold hover:bg-slate-100 transition flex items-center justify-center gap-2 flex-shrink-0"
                 >
-                  <i className="fa-solid fa-arrow-left"></i>
-                  {madreSeleccionada ? `Volver a «${madreSeleccionada.name}»` : 'Volver a mis carpetas'}
+                  <i className="fa-solid fa-folder-plus text-[#2563EB]"></i>
+                  <span>Nueva carpeta</span>
                 </button>
+              </div>
+
+              {/* Filtro de carpetas en píldoras horizontales */}
+              {(hayCarpetas || productosSinCarpeta.length > 0) && (
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 mb-3">
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedCategory(null); setCatalogView('products'); cerrarFormularioCarpeta(); }}
+                    className={`flex-shrink-0 px-3.5 h-9 rounded-full text-xs font-semibold border transition ${
+                      selectedCategory === null
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    Todos ({products.length})
+                  </button>
+                  {carpetasEnOrden(categories).map(cat => (
+                    <button
+                      type="button"
+                      key={cat.id}
+                      onClick={() => { setSelectedCategory(cat.id); setNewProductCategory(cat.id); setCatalogView('products'); cerrarFormularioCarpeta(); }}
+                      className={`flex-shrink-0 px-3.5 h-9 rounded-full text-xs font-semibold border transition ${
+                        selectedCategory === cat.id
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {etiquetaDeCarpeta(cat, categories)}
+                    </button>
+                  ))}
+                  {productosSinCarpeta.length > 0 && hayCarpetas && (
+                    <button
+                      type="button"
+                      onClick={() => { setSelectedCategory(SIN_CARPETA); setNewProductCategory(''); setCatalogView('products'); cerrarFormularioCarpeta(); }}
+                      className={`flex-shrink-0 px-3.5 h-9 rounded-full text-xs font-semibold border transition ${
+                        selectedCategory === SIN_CARPETA
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      Sin carpeta ({productosSinCarpeta.length})
+                    </button>
+                  )}
+                </div>
               )}
 
-              {vistaDelCatalogo === 'folders' ? (
-                <>
-                  <div className="mb-6">
-                    <h3 className="font-bold text-slate-900 text-2xl mb-4">Mis productos</h3>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-                      <button
-                        onClick={agregarProductoSinCarpeta}
-                        className="bg-purple-600 text-white py-4 rounded-xl text-lg font-bold hover:bg-purple-700 transition shadow-md flex items-center justify-center gap-2"
-                      >
-                        <i className="fa-solid fa-plus"></i> Agregar producto
-                      </button>
-                      <button
-                        onClick={() => (showCategoryForm ? cerrarFormularioCarpeta() : abrirFormularioNuevaCarpeta())}
-                        className="bg-white text-purple-700 border-2 border-purple-300 py-4 rounded-xl text-lg font-bold hover:bg-purple-50 transition flex items-center justify-center gap-2"
-                      >
-                        <i className="fa-solid fa-folder-plus"></i> Nueva carpeta
-                      </button>
-                    </div>
-
-                    {showCategoryForm && renderFormularioCarpeta()}
-
+              {/* Acciones discretas de la carpeta seleccionada */}
+              {catSeleccionada && (
+                <div className="mb-4 flex items-center justify-between gap-2 flex-wrap bg-white border border-slate-200 rounded-xl px-4 py-2.5">
+                  <div className="text-sm font-semibold text-slate-900">
+                    {nombreAbierto}
+                    <span className="ml-2 text-xs font-normal text-slate-500">
+                      {productosAbiertos.length} {productosAbiertos.length === 1 ? 'producto' : 'productos'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
                     <button
-                      onClick={() => { setSelectedCategory(null); setNewProductCategory(''); setCatalogView('products'); }}
-                      className="mb-4 text-base font-semibold text-purple-700 underline underline-offset-4"
+                      type="button"
+                      onClick={() => handleEditCategory(catSeleccionada)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
                     >
-                      Ver todos mis productos ({products.length})
+                      <i className="fa-solid fa-pen mr-1.5 text-slate-500"></i>Editar carpeta
                     </button>
-
-                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                      {productosSinCarpeta.length > 0 && (
-                        <TarjetaCarpeta
-                          nombre="Sin carpeta"
-                          fotos={productosSinCarpeta.slice(0, 4).map(p => p.image)}
-                          icono="fa-box-open"
-                          productos={productosSinCarpeta.length}
-                          onAbrir={() => { setSelectedCategory(SIN_CARPETA); setNewProductCategory(''); setCatalogView('products'); cerrarFormularioCarpeta(); }}
-                        />
-                      )}
-                      {carpetasPrincipales(categories).map(renderTarjetaCarpeta)}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteCategory(catSeleccionada.id)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 transition"
+                    >
+                      <i className="fa-solid fa-trash mr-1.5"></i>Borrar
+                    </button>
                   </div>
-                </>
-              ) : (
-                <>
-                  {/* Qué está abierto: el nombre, cuántos productos hay y, si es una
-                      carpeta, lo que se puede hacer con ella, con las palabras escritas. */}
-                  <div className="mb-5">
-                    <h3 className="font-bold text-slate-900 text-2xl leading-tight">{nombreAbierto}</h3>
-                    <p className="text-base text-slate-600 mt-1">
-                      {productosAbiertos.length === 0
-                        ? 'Aún no hay productos aquí'
-                        : `${productosAbiertos.length} ${productosAbiertos.length === 1 ? 'producto' : 'productos'}`}
-                    </p>
-                    {catSeleccionada && (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <button
-                          onClick={() => handleEditCategory(catSeleccionada)}
-                          className="px-4 py-2.5 rounded-lg text-base font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50"
-                        >
-                          <i className="fa-solid fa-pen mr-2 text-slate-500"></i>Cambiar nombre o foto
-                        </button>
-                        <button
-                          onClick={() => handleDeleteCategory(catSeleccionada.id)}
-                          className="px-4 py-2.5 rounded-lg text-base font-semibold bg-white border border-rose-200 text-rose-700 hover:bg-rose-50"
-                        >
-                          <i className="fa-solid fa-trash mr-2"></i>Borrar carpeta
-                        </button>
-                      </div>
-                    )}
-                    {showCategoryForm && editingCategory && <div className="mt-3">{renderFormularioCarpeta()}</div>}
-                    {!hayCarpetas && !showCategoryForm && (
-                      <button
-                        onClick={() => abrirFormularioNuevaCarpeta()}
-                        className="mt-3 text-base font-semibold text-purple-700 underline underline-offset-4"
-                      >
-                        Ordenar mis productos en carpetas
-                      </button>
-                    )}
-                    {!hayCarpetas && showCategoryForm && !editingCategory && <div className="mt-3">{renderFormularioCarpeta()}</div>}
-                  </div>
+                </div>
+              )}
 
-                  {/* Add/Edit Product Form */}
-                  {showProductForm && (
-                    <div className="bg-slate-50 rounded-xl p-6 mb-6 border border-slate-200">
+              {showCategoryForm && renderFormularioCarpeta()}
+
+              {/* Add/Edit Product Form — Fotos arriba del todo, luego Nombre y Precio, y secundarios agrupados */}
+              {showProductForm && (
+                    <div className="bg-white rounded-2xl p-5 sm:p-6 mb-6 border border-slate-200">
                       <div className="flex items-center justify-between mb-4">
-                        <h3 className="font-bold text-slate-800 flex items-center gap-2">
-                          <i className="fa-solid fa-plus-circle text-purple-500"></i>
+                        <h3 className="font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                          <i className="fa-solid fa-plus-circle text-[#2563EB]"></i>
                           {editingProduct ? 'Editar Producto' : 'Agregar Producto'}
                         </h3>
                         <button
@@ -3683,117 +3721,27 @@ ${describeError(error)}
                             setNewProductImages([]);
                             setNewProductVideo('');
                           }}
-                          className="text-slate-400 hover:text-slate-600 text-xl"
+                          aria-label="Cerrar formulario"
+                          className="text-slate-400 hover:text-slate-700 min-w-[44px] min-h-[44px] -mr-2 rounded-xl hover:bg-slate-100 flex items-center justify-center text-lg transition"
                         >
                           <i className="fa-solid fa-times"></i>
                         </button>
                       </div>
 
-                      <div className="grid md:grid-cols-2 gap-4 mb-4">
-                        <input
-                          type="text"
-                          placeholder="Nombre del producto"
-                          value={newProductName}
-                          onChange={e => setNewProductName(e.target.value)}
-                          className="bg-white p-3 rounded-lg border border-slate-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-100 outline-none"
-                        />
-                        {/* El mismo campo de dinero de las cotizaciones: con el
-                            signo de pesos y los miles puestos al teclear. Antes
-                            era un input a secas, y el precio se escribía sin
-                            ninguna señal de que fueran pesos. */}
-                        <CurrencyInput
-                          value={newProductPrice}
-                          onCommit={setNewProductPrice}
-                          placeholder="Precio (opcional)"
-                          symbol
-                          className="bg-white p-3 rounded-lg border border-slate-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-100 outline-none w-full"
-                        />
-                      </div>
-
-                      <div className="grid md:grid-cols-2 gap-4 mb-4">
-                        <input
-                          type="number"
-                          placeholder="Stock disponible"
-                          value={newProductStock}
-                          onChange={e => setNewProductStock(e.target.value)}
-                          className="bg-white p-3 rounded-lg border border-slate-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-100 outline-none"
-                        />
-                        <div className="relative">
-                          <select
-                            value={newProductCategory}
-                            onChange={e => setNewProductCategory(e.target.value)}
-                            // appearance-none: iOS pintaba su propio indicador
-                            // encima del nuestro y quedaban dos superpuestos.
-                            // La flecha se dibuja aquí abajo.
-                            className="bg-white p-3 pr-10 rounded-lg border border-slate-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-100 outline-none w-full appearance-none"
-                            style={newProductCategory ? {
-                              backgroundColor: categories.find(c => c.id === newProductCategory)?.color + '20',
-                              borderColor: categories.find(c => c.id === newProductCategory)?.color,
-                              fontWeight: '600'
-                            } : {}}
-                          >
-                            <option value="">Sin carpeta</option>
-                            {carpetasEnOrden(categories).map(cat => (
-                              <option key={cat.id} value={cat.id}>{etiquetaDeCarpeta(cat, categories)}</option>
-                            ))}
-                          </select>
-                          {/* Solo la flecha. El icono de la carpeta se pintaba
-                              también aquí, pero es una fuente de iconos que el
-                              teléfono no siempre trae: en iOS salían unas rayas
-                              y en Android un cuadrado vacío al lado de la
-                              flecha. El nombre de la carpeta ya se lee dentro
-                              del propio campo. */}
-                          <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
-                            <i className="fa-solid fa-chevron-down text-slate-400 text-xs"></i>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mb-4">
-                        <textarea
-                          placeholder="Descripción"
-                          value={newProductDescription}
-                          onChange={e => setNewProductDescription(e.target.value)}
-                          className="w-full bg-white p-3 rounded-lg border border-slate-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-100 outline-none resize-none"
-                          rows={2}
-                        />
-                      </div>
-
-                      <div className="mb-4">
-                        <label className="block text-sm font-semibold text-slate-600 mb-2">
-                          Video del producto
-                          <span className="text-xs text-slate-400 ml-2">(opcional, pega un enlace)</span>
-                        </label>
-                        <input
-                          type="url"
-                          inputMode="url"
-                          autoCapitalize="none"
-                          autoCorrect="off"
-                          placeholder="https://www.youtube.com/watch?v=…"
-                          value={newProductVideo}
-                          onChange={e => setNewProductVideo(e.target.value)}
-                          className="w-full bg-white p-3 rounded-lg border border-slate-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-100 outline-none"
-                        />
-                        {newProductVideo.trim() && (() => {
-                          const v = analizarVideo(newProductVideo.trim());
-                          return v
-                            ? <p className="text-xs text-emerald-600 mt-1">Video de {NOMBRE_DE_PLATAFORMA[v.plataforma]} reconocido. Tus clientes lo verán como «Ver video» en el catálogo.</p>
-                            : <p className="text-xs text-rose-600 mt-1">{MENSAJE_DE_VIDEO}</p>;
-                        })()}
-                      </div>
-
-                      <div className="mb-4">
-                        <label className="block text-sm font-semibold text-slate-600 mb-2">
-                          Imágenes del Producto
-                          <span className="text-xs text-slate-400 ml-2">(Puedes subir múltiples fotos)</span>
+                      {/* 1. Subir Fotos arriba del todo */}
+                      <div className="mb-5 p-4 bg-[#F8FAFC] rounded-xl border border-slate-200">
+                        <label className="block text-sm font-semibold text-slate-900 mb-2">
+                          Fotos del Producto
+                          <span className="text-xs font-normal text-slate-500 ml-2">(Puedes subir varias)</span>
                           {newProductImages.length > 0 && (
-                            <span className="ml-2 text-xs font-bold text-purple-600">
-                              {newProductImages.length} {newProductImages.length === 1 ? 'imagen' : 'imágenes'} cargada{newProductImages.length !== 1 ? 's' : ''}
+                            <span className="ml-2 text-xs font-semibold text-[#0D9488]">
+                              {newProductImages.length} {newProductImages.length === 1 ? 'foto cargada' : 'fotos cargadas'}
                             </span>
                           )}
                         </label>
                         <div className="flex gap-2">
                           <button
+                            type="button"
                             onClick={() => {
                               const input = document.createElement('input');
                               input.type = 'file';
@@ -3803,11 +3751,12 @@ ${describeError(error)}
                               input.onchange = handleProductMultipleImagesUpload as any;
                               input.click();
                             }}
-                            className="flex-1 bg-purple-50 text-purple-600 py-2 px-4 rounded-lg border border-purple-200 font-semibold hover:bg-purple-100 transition"
+                            className="flex-1 min-h-[44px] bg-white text-slate-700 py-2.5 px-4 rounded-xl border border-slate-200 font-semibold text-sm hover:bg-slate-100 transition flex items-center justify-center gap-2"
                           >
-                            <i className="fa-solid fa-camera mr-2"></i> Cámara
+                            <i className="fa-solid fa-camera text-slate-500"></i> Cámara
                           </button>
                           <button
+                            type="button"
                             onClick={() => {
                               const input = document.createElement('input');
                               input.type = 'file';
@@ -3816,9 +3765,9 @@ ${describeError(error)}
                               input.onchange = handleProductMultipleImagesUpload as any;
                               input.click();
                             }}
-                            className="flex-1 bg-pink-50 text-pink-600 py-2 px-4 rounded-lg border border-pink-200 font-semibold hover:bg-pink-100 transition"
+                            className="flex-1 min-h-[44px] bg-blue-50 text-[#2563EB] py-2.5 px-4 rounded-xl border border-blue-200 font-semibold text-sm hover:bg-blue-100 transition flex items-center justify-center gap-2"
                           >
-                            <i className="fa-solid fa-image mr-2"></i> Galería
+                            <i className="fa-solid fa-image"></i> Galería
                           </button>
                         </div>
 
@@ -3832,22 +3781,23 @@ ${describeError(error)}
                                     src={img}
                                     alt={`Preview ${idx + 1}`}
                                     onClick={() => { setViewingImage(img); setViewingImageIndex(idx); }}
-                                    className="w-24 h-24 rounded-lg object-cover border-2 border-slate-200 cursor-pointer hover:border-purple-500 transition"
+                                    className="w-24 h-24 rounded-xl object-cover border border-slate-200 cursor-pointer hover:border-[#2563EB] transition"
                                   />
                                   <div
                                     onClick={() => { setViewingImage(img); setViewingImageIndex(idx); }}
-                                    className="absolute inset-0 bg-black/0 hover:bg-black/20 rounded-lg transition cursor-pointer flex items-center justify-center"
+                                    className="absolute inset-0 bg-black/0 hover:bg-black/20 rounded-xl transition cursor-pointer flex items-center justify-center"
                                   >
                                     <i className="fa-solid fa-search-plus text-white text-2xl opacity-0 group-hover:opacity-100 transition"></i>
                                   </div>
                                   <button
+                                    type="button"
                                     onClick={(e) => { e.stopPropagation(); handleRemoveProductImage(idx); }}
-                                    className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs hover:bg-red-600 z-10"
+                                    className="absolute -top-2 -right-2 bg-slate-800 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs hover:bg-red-600 z-10"
                                   >
                                     <i className="fa-solid fa-times"></i>
                                   </button>
                                   {idx === 0 && (
-                                    <div className="absolute bottom-1 left-1 bg-purple-600 text-white text-xs px-2 py-0.5 rounded font-semibold">
+                                    <div className="absolute bottom-1 left-1 bg-[#2563EB] text-white text-[11px] px-2 py-0.5 rounded-md font-semibold">
                                       Principal
                                     </div>
                                   )}
@@ -3855,20 +3805,112 @@ ${describeError(error)}
                               ))}
                             </div>
                           ) : (
-                            <div className="text-center py-4 bg-slate-50 rounded-lg border-2 border-dashed border-slate-200">
-                              <i className="fa-solid fa-images text-slate-300 text-3xl mb-2"></i>
-                              <p className="text-xs text-slate-400">No hay imágenes cargadas</p>
+                            <div className="text-center py-4 bg-white rounded-xl border border-dashed border-slate-200">
+                              <i className="fa-solid fa-images text-slate-300 text-2xl mb-1.5"></i>
+                              <p className="text-xs text-slate-500">Sube al menos una foto para destacar tu producto</p>
                             </div>
                           )}
                         </div>
                       </div>
 
-                      {/* Reducción de las fotos: es lo primero que ocurre al
-                          elegirlas, y sin avisar parecía que no pasaba nada. */}
+                      {/* 2. Nombre y Precio inmediatamente después */}
+                      <div className="grid md:grid-cols-2 gap-3 mb-4">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">Nombre *</label>
+                          <input
+                            type="text"
+                            placeholder="Nombre del producto"
+                            value={newProductName}
+                            onChange={e => setNewProductName(e.target.value)}
+                            className="w-full min-h-[44px] bg-[#F8FAFC] p-3 rounded-xl border border-slate-200 text-slate-900 focus:border-[#2563EB] focus:bg-white focus:ring-2 focus:ring-blue-100 outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wide mb-1">Precio (opcional)</label>
+                          <CurrencyInput
+                            value={newProductPrice}
+                            onCommit={setNewProductPrice}
+                            placeholder="Precio (opcional)"
+                            symbol
+                            className="w-full min-h-[44px] bg-[#F8FAFC] p-3 rounded-xl border border-slate-200 text-slate-900 focus:border-[#2563EB] focus:bg-white focus:ring-2 focus:ring-blue-100 outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      {/* 3. Campos secundarios agrupados de forma limpia */}
+                      <div className="p-4 bg-[#F8FAFC] rounded-xl border border-slate-200 space-y-3 mb-4">
+                        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Detalles opcionales</p>
+                        <div className="grid md:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1">Stock disponible</label>
+                            <input
+                              type="number"
+                              min={0}
+                              placeholder="Ej. 10 (dejar vacío si no manejas stock)"
+                              value={newProductStock}
+                              onChange={e => setNewProductStock(e.target.value)}
+                              className="w-full min-h-[44px] bg-white p-3 rounded-xl border border-slate-200 text-slate-900 focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1">Carpeta</label>
+                            <select
+                              value={newProductCategory}
+                              onChange={e => setNewProductCategory(e.target.value)}
+                              className="min-h-[44px] bg-white p-3 rounded-xl border border-slate-200 text-slate-900 focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 outline-none w-full"
+                              style={newProductCategory ? {
+                                backgroundColor: categories.find(c => c.id === newProductCategory)?.color + '20',
+                                borderColor: categories.find(c => c.id === newProductCategory)?.color,
+                                fontWeight: '600'
+                              } : {}}
+                            >
+                              <option value="">Sin carpeta</option>
+                              {carpetasEnOrden(categories).map(cat => (
+                                <option key={cat.id} value={cat.id}>{etiquetaDeCarpeta(cat, categories)}</option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1">Descripción</label>
+                          <textarea
+                            placeholder="Ej. Tallas, colores, medidas o detalles del producto..."
+                            value={newProductDescription}
+                            onChange={e => setNewProductDescription(e.target.value)}
+                            className="w-full bg-white p-3 rounded-xl border border-slate-200 text-slate-900 focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 outline-none resize-none"
+                            rows={2}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1">
+                            Video del producto
+                            <span className="text-xs font-normal text-slate-400 ml-2">(opcional, link de YouTube)</span>
+                          </label>
+                          <input
+                            type="url"
+                            inputMode="url"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            placeholder="https://www.youtube.com/watch?v=…"
+                            value={newProductVideo}
+                            onChange={e => setNewProductVideo(e.target.value)}
+                            className="w-full min-h-[44px] bg-white p-3 rounded-xl border border-slate-200 text-slate-900 focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 outline-none"
+                          />
+                          {newProductVideo.trim() && (() => {
+                            const v = analizarVideo(newProductVideo.trim());
+                            return v
+                              ? <p className="text-xs text-[#0D9488] mt-1">Video de {NOMBRE_DE_PLATAFORMA[v.plataforma]} reconocido. Tus clientes lo verán como «Ver video» en el catálogo.</p>
+                              : <p className="text-xs text-rose-600 mt-1">{MENSAJE_DE_VIDEO}</p>;
+                          })()}
+                        </div>
+                      </div>
+
                       {fotosProcesando > 0 && (
-                        <div className="mb-4 p-4 bg-slate-50 rounded-lg border border-slate-200">
+                        <div className="mb-4 p-4 bg-slate-50 rounded-xl border border-slate-200">
                           <div className="flex items-center gap-3">
-                            <i className="fa-solid fa-circle-notch fa-spin text-slate-500"></i>
+                            <i className="fa-solid fa-circle-notch fa-spin text-[#2563EB]"></i>
                             <div className="flex-1">
                               <p className="text-sm font-semibold text-slate-700">
                                 Preparando {fotosProcesando} {fotosProcesando === 1 ? 'foto' : 'fotos'}…
@@ -3882,7 +3924,7 @@ ${describeError(error)}
                       <button
                         onClick={handleSaveProduct}
                         disabled={guardandoProducto || fotosProcesando > 0}
-                        className="w-full bg-purple-600 text-white py-3 rounded-lg font-bold hover:bg-purple-700 transition shadow-lg disabled:opacity-60 disabled:cursor-not-allowed"
+                        className="w-full min-h-[44px] bg-[#2563EB] text-white py-3 rounded-xl font-semibold hover:bg-[#1D4ED8] transition disabled:opacity-60 disabled:cursor-not-allowed"
                       >
                         {guardandoProducto ? (
                           <><i className="fa-solid fa-circle-notch fa-spin mr-2"></i>Guardando las fotos…</>
@@ -3894,133 +3936,105 @@ ${describeError(error)}
                       {editingProduct && (
                         <button
                           onClick={() => { setEditingProduct(null); setNewProductName(''); setNewProductPrice(''); setNewProductStock(''); setNewProductDescription(''); setNewProductImage(''); setNewProductImages([]);setShowProductForm(false); }}
-                          className="w-full bg-slate-200 text-slate-600 py-2 rounded-lg font-semibold hover:bg-slate-300 transition mt-2"
+                          className="w-full min-h-[44px] bg-slate-100 text-slate-700 py-2.5 rounded-xl font-semibold hover:bg-slate-200 transition mt-2"
                         >
                           Cancelar Edición
                         </button>
                       )}
                     </div>
-                  )}
+              )}
 
-                  <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                    {/* Add Product Button.
-                        La carpeta abierta entra ya elegida en el formulario. Sin
-                        eso el producto se guardaba sin categoría —el campo se
-                        vacía después de cada guardado— y desaparecía de la
-                        carpeta donde se acababa de subir, para reaparecer en el
-                        listado general. */}
-                    <button
-                      onClick={() => { setNewProductCategory(carpetaParaProductoNuevo(selectedCategory)); setShowProductForm(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                      className="aspect-square bg-gradient-to-br from-purple-50 to-pink-50 rounded-xl border-2 border-dashed border-purple-300 hover:border-purple-500 hover:from-purple-100 hover:to-pink-100 transition flex flex-col items-center justify-center gap-2 group"
+              {/* Tarjetas de administración limpias (sin degradado negro ni círculos de colores encima) */}
+              {productosFiltrados.length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
+                  {productosFiltrados.map(product => (
+                    <div
+                      key={product.id}
+                      className="bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-slate-300 transition flex flex-col"
                     >
-                      <div className="w-16 h-16 rounded-full bg-purple-500 group-hover:bg-purple-600 transition flex items-center justify-center">
-                        <i className="fa-solid fa-plus text-white text-2xl"></i>
+                      <div
+                        className="aspect-[4/3] bg-slate-100 relative overflow-hidden cursor-pointer"
+                        onClick={() => {
+                          setViewingProduct(product);
+                          if (product.images && product.images.length > 0) {
+                            setViewingImage(product.images[0]);
+                            setViewingImageIndex(0);
+                          } else {
+                            setViewingImage(product.image);
+                            setViewingImageIndex(0);
+                          }
+                        }}
+                      >
+                        <img
+                          src={product.image}
+                          alt={product.name}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover"
+                        />
+                        {product.images && product.images.length > 1 && (
+                          <span className="absolute top-2 right-2 bg-slate-900/70 text-white text-[11px] font-semibold px-2 py-0.5 rounded-full">
+                            1/{product.images.length}
+                          </span>
+                        )}
                       </div>
-                      <span className="text-sm font-semibold text-purple-600 group-hover:text-purple-700">Nuevo Producto</span>
-                    </button>
 
-                    {/* Products */}
-                    {productosAbiertos
-                      .map(product => (
-                        <div
-                          key={product.id}
-                          className="aspect-square bg-white rounded-xl border border-slate-200 overflow-hidden hover:shadow-lg transition group relative cursor-pointer"
-                          onClick={() => {
-                            setViewingProduct(product);
-                            if (product.images && product.images.length > 0) {
-                              setViewingImage(product.images[0]);
-                              setViewingImageIndex(0);
-                            } else {
-                              setViewingImage(product.image);
-                              setViewingImageIndex(0);
-                            }
-                          }}
-                        >
-                          {/* loading="lazy": las miniaturas se piden solo cuando entran en
-                              pantalla, en vez de todas de golpe. El fondo gris hace de hueco
-                              mientras llega, para que no parezca que la foto se perdió. */}
-                          <img
-                            src={product.image}
-                            alt={product.name}
-                            loading="lazy"
-                            decoding="async"
-                            className="w-full h-full object-cover bg-slate-100"
-                          />
-
-                          {/* Hover Overlay */}
-                          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition flex flex-col justify-end p-3">
-                            <h4 className="font-bold text-white text-sm mb-1 truncate">{product.name}</h4>
-                            <div className="text-white font-bold text-xs">
-                              {mostrarPrecio(product.price)}
-                            </div>
-                            {product.stock !== undefined && (
-                              <div className="text-white/80 text-xs mt-1">Stock: {product.stock}</div>
-                            )}
-                            {product.images && product.images.length > 1 && (
-                              <div className="absolute top-2 right-2 bg-black/60 text-white text-xs px-2 py-1 rounded-full">
-                                <i className="fa-solid fa-images mr-1"></i>
-                                {product.images.length}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Action Buttons — visibles siempre en móvil: aparecían solo al
-                              pasar el ratón, y en un teléfono no hay ratón, así que editar y
-                              borrar un producto era imposible desde el móvil. */}
-                          <div className="absolute top-2 left-2 flex gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition">
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleEditProduct(product); setShowProductForm(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-                              className="w-8 h-8 bg-blue-500 text-white rounded-full hover:bg-blue-600 transition flex items-center justify-center shadow-lg"
-                            >
-                              <i className="fa-solid fa-edit text-xs"></i>
-                            </button>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleDeleteProduct(product.id); }}
-                              className="w-8 h-8 bg-red-500 text-white rounded-full hover:bg-red-600 transition flex items-center justify-center shadow-lg"
-                            >
-                              <i className="fa-solid fa-trash text-xs"></i>
-                            </button>
-                          </div>
+                      <div className="p-3 flex-1 flex flex-col gap-1">
+                        <h4 className="text-sm font-semibold text-slate-900 line-clamp-2 leading-snug">
+                          {product.name}
+                        </h4>
+                        <div className="text-sm font-bold text-slate-900">
+                          {product.price ? formatCurrency(product.price) : (
+                            <span className="text-xs font-medium text-slate-500">Consultar precio</span>
+                          )}
                         </div>
-                      ))}
-                  </div>
-
-                  {productosAbiertos.length === 0 && (
-                    <div className="text-center py-10 text-slate-500">
-                      <i className="fa-solid fa-box-open text-5xl mb-3 opacity-30"></i>
-                      <p className="font-semibold text-base">Aún no hay productos aquí</p>
-                      <p className="text-sm">Toca «Nuevo Producto» para agregar el primero</p>
-                    </div>
-                  )}
-
-                  {/* Las carpetas de adentro van al final: lo que se viene a hacer
-                      aquí son los productos. Solo dentro de una carpeta principal. */}
-                  {catSeleccionada && !volverASuMadre && (
-                    <div className="mt-8 pt-5 border-t border-slate-200">
-                      {subcarpetasDe(categories, catSeleccionada.id).length > 0 && (
-                        <>
-                          <h3 className="font-bold text-slate-800 text-lg mb-3">
-                            Carpetas dentro de «{catSeleccionada.name}»
-                          </h3>
-                          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                            {subcarpetasDe(categories, catSeleccionada.id).map(renderTarjetaCarpeta)}
+                        {((product.stock ?? 0) > 0 || (usaStockAdmin && (product.stock ?? 0) === 0)) && (
+                          <div className="pt-0.5">
+                            {(product.stock ?? 0) > 0 ? (
+                              <span className="text-[11px] font-medium text-slate-500">
+                                Stock: {product.stock}
+                              </span>
+                            ) : (
+                              <span className="inline-block text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                Sin stock
+                              </span>
+                            )}
                           </div>
-                        </>
-                      )}
-                      {showCategoryForm && !editingCategory && newCategoryParent === catSeleccionada.id ? (
-                        <div className="mt-4">{renderFormularioCarpeta()}</div>
-                      ) : (
-                        <button
-                          onClick={() => abrirFormularioNuevaCarpeta(catSeleccionada.id)}
-                          className="mt-4 text-base font-semibold text-purple-700 underline underline-offset-4"
-                        >
-                          <i className="fa-solid fa-plus mr-2 no-underline"></i>
-                          Crear una carpeta dentro de «{catSeleccionada.name}»
-                        </button>
-                      )}
+                        )}
+
+                        <div className="mt-auto pt-2 border-t border-slate-100 flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            onClick={() => { handleEditProduct(product); setShowProductForm(true); }}
+                            title="Editar producto"
+                            className="min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-[#2563EB] transition flex items-center gap-1"
+                          >
+                            <i className="fa-solid fa-pen text-[11px]"></i>
+                            <span>Editar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteProduct(product.id)}
+                            title="Eliminar producto"
+                            className="min-h-[36px] px-2 rounded-lg text-xs font-semibold text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition flex items-center justify-center"
+                          >
+                            <i className="fa-solid fa-trash text-[11px]"></i>
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  )}
-                </>
+                  ))}
+                </div>
+              ) : (
+                <div className="bg-white border border-slate-200 rounded-2xl text-center py-12 px-4 text-slate-500">
+                  <i className="fa-solid fa-box-open text-4xl mb-3 text-slate-300"></i>
+                  <p className="font-semibold text-slate-900 text-base">
+                    {qCat ? `Sin resultados para "${catalogSearch.trim()}"` : 'Aún no hay productos aquí'}
+                  </p>
+                  <p className="text-sm text-slate-500 mt-1">
+                    {qCat ? 'Prueba con otro término o limpia el buscador.' : 'Toca «+ Nuevo producto» arriba a la derecha para agregar el primero.'}
+                  </p>
+                </div>
               )}
             </div>
           </div>
@@ -4031,9 +4045,11 @@ ${describeError(error)}
             profile={userProfile}
             products={products}
             categories={categories}
+            onPublished={() => setCatalogRefreshKey(k => k + 1)}
           />
         </div>
-      )}
+        );
+      })()}
 
       {/* El QR también se abre desde el Inicio, sin pasar por el administrador del
           catálogo. Con el administrador abierto sale el de arriba, que ya vive
@@ -4046,6 +4062,7 @@ ${describeError(error)}
             profile={userProfile}
             products={products}
             categories={categories}
+            onPublished={() => setCatalogRefreshKey(k => k + 1)}
           />
         </div>
       )}
@@ -4111,7 +4128,7 @@ ${describeError(error)}
               {viewingProduct && (
                 <div className="bg-black/70 text-white px-4 py-2 rounded-lg text-center">
                   <div className="font-bold">{viewingProduct.name}</div>
-                  <div className="text-sm text-purple-300">
+                  <div className="text-sm text-blue-300">
                     {mostrarPrecio(viewingProduct.price)}
                   </div>
                 </div>
@@ -4124,37 +4141,37 @@ ${describeError(error)}
       {/* Documents Manager Modal */}
       {showDocuments && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white w-full max-w-3xl rounded-2xl shadow-xl max-h-[90vh] overflow-hidden flex flex-col animate-scale-in">
-            <div className="p-6 flex items-center justify-between border-b border-slate-100">
+          <div className="bg-white w-full max-w-3xl rounded-2xl border border-slate-200 shadow-xl max-h-[90vh] overflow-hidden flex flex-col animate-scale-in">
+            <div className="p-6 flex items-center justify-between border-b border-slate-200">
               <div className="flex items-center gap-4">
-                <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-blue-700 flex items-center justify-center text-white shadow-md shadow-blue-500/30">
+                <div className="w-11 h-11 rounded-xl bg-[#2563EB] flex items-center justify-center text-white">
                   <i className="fa-solid fa-folder-open"></i>
                 </div>
-                <h2 className="text-slate-900 text-xl font-bold">Mis Documentos</h2>
+                <h2 className="text-slate-900 text-xl font-bold tracking-tight">Mis Documentos</h2>
               </div>
-              <button onClick={() => setShowDocuments(false)} className="text-slate-400 hover:text-slate-700 transition bg-slate-100 hover:bg-slate-200 w-9 h-9 rounded-full flex items-center justify-center">
+              <button onClick={() => setShowDocuments(false)} className="text-slate-400 hover:text-slate-700 transition bg-slate-100 hover:bg-slate-200 w-10 h-10 rounded-full flex items-center justify-center">
                 <i className="fa-solid fa-xmark"></i>
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 overflow-y-auto p-6 bg-[#F8FAFC]">
               {/* Logo Upload Section */}
-              <div className="bg-gradient-to-r from-purple-50 to-pink-50 rounded-xl p-6 mb-6 border border-purple-200">
+              <div className="bg-white rounded-xl p-6 mb-6 border border-slate-200">
                 <div className="flex items-center gap-4">
                   <div className="flex-shrink-0">
                     {businessLogo ? (
-                      <div className="w-24 h-24 rounded-lg border-2 border-purple-300 bg-white p-2 flex items-center justify-center overflow-hidden">
+                      <div className="w-24 h-24 rounded-xl border border-slate-200 bg-white p-2 flex items-center justify-center overflow-hidden">
                         <img src={businessLogo} alt="Logo" className="max-w-full max-h-full object-contain" />
                       </div>
                     ) : (
-                      <div className="w-24 h-24 rounded-lg border-2 border-dashed border-purple-300 bg-white flex items-center justify-center">
-                        <i className="fa-solid fa-image text-purple-300 text-3xl"></i>
+                      <div className="w-24 h-24 rounded-xl border-2 border-dashed border-slate-200 bg-[#F8FAFC] flex items-center justify-center">
+                        <i className="fa-solid fa-image text-slate-300 text-3xl"></i>
                       </div>
                     )}
                   </div>
                   <div className="flex-1">
-                    <h3 className="font-bold text-slate-800 mb-1">Logo de tu Negocio</h3>
-                    <p className="text-sm text-slate-600 mb-3">Este logo aparecerá en tus cotizaciones, facturas y cuentas de cobro</p>
+                    <h3 className="font-bold text-slate-900 mb-1">Logo de tu Negocio</h3>
+                    <p className="text-sm text-slate-500 mb-3">Este logo aparecerá en tus cotizaciones, facturas y cuentas de cobro</p>
                     <div className="flex gap-2">
                       <button
                         onClick={() => {
@@ -4164,7 +4181,7 @@ ${describeError(error)}
                           input.onchange = handleLogoUpload as any;
                           input.click();
                         }}
-                        className="bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2"
+                        className="min-h-[44px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2"
                       >
                         <i className="fa-solid fa-upload"></i>
                         {businessLogo ? 'Cambiar Logo' : 'Subir Logo'}
@@ -4172,7 +4189,7 @@ ${describeError(error)}
                       {businessLogo && (
                         <button
                           onClick={() => setBusinessLogo('')}
-                          className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2"
+                          className="min-h-[44px] bg-slate-100 hover:bg-rose-50 text-rose-600 border border-slate-200 px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2"
                         >
                           <i className="fa-solid fa-trash"></i>
                           Eliminar
@@ -4184,22 +4201,22 @@ ${describeError(error)}
               </div>
 
               {/* Signature Section */}
-              <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl p-6 mb-6 border border-indigo-200">
+              <div className="bg-white rounded-xl p-6 mb-6 border border-slate-200">
                 <div className="flex items-center gap-4">
                   <div className="flex-shrink-0">
                     {digitalSignature ? (
-                      <div className="w-32 h-20 rounded-lg border-2 border-indigo-300 bg-white p-2 flex items-center justify-center overflow-hidden">
+                      <div className="w-32 h-20 rounded-xl border border-slate-200 bg-white p-2 flex items-center justify-center overflow-hidden">
                         <img src={digitalSignature} alt="Firma" className="max-w-full max-h-full object-contain" />
                       </div>
                     ) : (
-                      <div className="w-32 h-20 rounded-lg border-2 border-dashed border-indigo-300 bg-white flex items-center justify-center">
-                        <i className="fa-solid fa-signature text-indigo-300 text-2xl"></i>
+                      <div className="w-32 h-20 rounded-xl border-2 border-dashed border-slate-200 bg-[#F8FAFC] flex items-center justify-center">
+                        <i className="fa-solid fa-signature text-slate-300 text-2xl"></i>
                       </div>
                     )}
                   </div>
                   <div className="flex-1">
-                    <h3 className="font-bold text-slate-800 mb-1">Firma Digital</h3>
-                    <p className="text-sm text-slate-600 mb-3">Tu firma aparecerá en facturas, cuentas de cobro y cotizaciones</p>
+                    <h3 className="font-bold text-slate-900 mb-1">Firma Digital</h3>
+                    <p className="text-sm text-slate-500 mb-3">Tu firma aparecerá en facturas, cuentas de cobro y cotizaciones</p>
                     <div className="flex gap-2 flex-wrap">
                       <button
                         type="button"
@@ -4207,7 +4224,7 @@ ${describeError(error)}
                           e.stopPropagation();
                           setShowSignaturePad(true);
                         }}
-                        className="bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2"
+                        className="min-h-[44px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2"
                       >
                         <i className="fa-solid fa-pen"></i>
                         {digitalSignature ? 'Dibujar Nueva' : 'Dibujar Firma'}
@@ -4222,7 +4239,7 @@ ${describeError(error)}
                           input.onchange = handleSignatureUpload as any;
                           input.click();
                         }}
-                        className="bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2"
+                        className="min-h-[44px] bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2"
                       >
                         <i className="fa-solid fa-upload"></i>
                         {digitalSignature ? 'Subir Otra' : 'Subir Firma'}
@@ -4230,7 +4247,7 @@ ${describeError(error)}
                       {digitalSignature && (
                         <button
                           onClick={() => setDigitalSignature('')}
-                          className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2"
+                          className="min-h-[44px] bg-slate-100 hover:bg-rose-50 text-rose-600 border border-slate-200 px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2"
                         >
                           <i className="fa-solid fa-trash"></i>
                           Eliminar
@@ -4331,7 +4348,7 @@ ${describeError(error)}
                               setEditingDocument(doc);
                               setDocumentDescription(doc.description || '');
                             }}
-                            className="w-10 h-10 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition flex items-center justify-center"
+                            className="w-10 h-10 bg-slate-100 text-slate-700 border border-slate-200 rounded-xl hover:bg-slate-200 transition flex items-center justify-center"
                             title="Editar descripción"
                           >
                             <i className="fa-solid fa-pen"></i>

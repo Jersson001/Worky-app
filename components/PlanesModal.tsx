@@ -1,33 +1,79 @@
 /**
- * Los planes de Worky, para quien tocó una herramienta bloqueada.
+ * Los planes de Worky.
  *
- * Solo muestra lo que de verdad se puede comprar hoy: Pro por mes (Wompi) y el
- * kit NFC, que trae el primer mes de Pro. Nequi queda como alternativa.
+ * Gratis (al terminar la prueba), Inicial, Pro y Empresa, más el kit NFC y el
+ * espacio extra. Lo que todavía no existe en la app (videos, varios usuarios,
+ * espacio extra) sale marcado «Próximamente»: no se vende nada que no funcione.
  */
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KitNfcModal } from './KitNfcModal';
 import { BotonPagarWompi } from './BotonPagarWompi';
 import { miPedidoKit, type PedidoKit } from '../services/kitNfcService';
-import { NEQUI_KEY, WHATSAPP_NUMBER, PRECIO_KIT_PRIMER_MES, PRECIO_MES, enPesos } from '../utils/datosDeCobro';
+import type { ConceptoDePago } from '../services/pagosService';
+import {
+  NEQUI_KEY, WHATSAPP_NUMBER, PRECIO_KIT_PRIMER_MES, PRECIO_MES, PRECIO_INICIAL, PRECIO_EMPRESA,
+  PRECIO_ESPACIO_EXTRA, enPesos,
+} from '../utils/datosDeCobro';
 
 const WHATSAPP_MESSAGE = 'Hola, ya realicé el pago por Nequi para seguir usando Worky. Adjunto el comprobante.';
 
-const INCLUYE = [
-  'Contratos con firma y PDF',
-  'Cotizaciones por capítulos de obra',
-  'Avisos y descuentos para quienes te siguen',
+type PlanDePago = 'inicial' | 'pro' | 'empresa';
+
+interface Plan {
+  id: 'gratis' | PlanDePago;
+  nombre: string;
+  precio: number;
+  espacio: string;
+  detalle: string;
+  incluye: string[];
+  proximamente?: string[];
+  concepto?: ConceptoDePago;
+  recomendado?: boolean;
+  /** Todavía no existe: se muestra, pero no se puede elegir. */
+  pronto?: boolean;
+}
+
+const PLANES: Plan[] = [
+  {
+    id: 'gratis', nombre: 'Gratis', precio: 0, espacio: '100 MB',
+    detalle: 'Para quien recién empieza',
+    incluye: ['Vitrina básica (hasta 15 ítems)', 'Cotizaciones y cuentas de cobro (10 documentos al mes)', 'Con la marca de Worky', 'Solo fotos comprimidas'],
+    pronto: true,
+  },
+  {
+    id: 'inicial', nombre: 'Inicial', precio: PRECIO_INICIAL, espacio: '1 GB', concepto: 'inicial_mes',
+    detalle: 'Unas 2.500 fotos o recibos',
+    incluye: ['Todas las herramientas sin marca de agua', 'Vitrina, cotizaciones, cuentas de cobro, recibos y documentos', 'Fotos comprimidas automáticamente'],
+  },
+  {
+    id: 'pro', nombre: 'Pro', precio: PRECIO_MES, espacio: '5 GB', concepto: 'pro_mes', recomendado: true,
+    detalle: 'Unas 12.000 fotos o documentos',
+    incluye: ['Todo lo de Inicial', 'Más espacio: 5 GB', 'Varias fotos por ítem y PDFs más pesados'],
+    proximamente: ['Soporte prioritario'],
+  },
+  {
+    id: 'empresa', nombre: 'Empresa', precio: PRECIO_EMPRESA, espacio: '15 GB', concepto: 'empresa_mes',
+    detalle: 'Para negocios con mucho movimiento',
+    incluye: ['Todo lo de Pro'],
+    proximamente: ['Videos cortos en la vitrina (hasta 30 s)', 'Historial ampliado', 'Varios usuarios'],
+  },
 ];
 
-const Punto: React.FC<{ texto: string }> = ({ texto }) => (
-  <li className="flex items-start gap-2 text-[13px] text-slate-600 leading-snug">
-    <i className="fa-solid fa-check text-emerald-500 mt-0.5 text-xs"></i>
-    <span>{texto}</span>
+const Punto: React.FC<{ texto: string; pronto?: boolean }> = ({ texto, pronto }) => (
+  <li className={`flex items-start gap-2 text-[13px] leading-snug ${pronto ? 'text-slate-400' : 'text-slate-600'}`}>
+    <i className={`fa-solid ${pronto ? 'fa-hourglass-half' : 'fa-check'} mt-0.5 text-xs ${pronto ? 'text-slate-300' : 'text-emerald-500'}`}></i>
+    <span>{texto}{pronto && <em className="not-italic text-[11px] ml-1">(próximamente)</em>}</span>
   </li>
 );
 
-/** Cuántos días de prueba le quedan; null si no está en prueba (venció o ya es Pro). */
-export const PlanesModal: React.FC<{ onClose: () => void; diasDePrueba?: number | null }> = ({ onClose, diasDePrueba }) => {
+export const PlanesModal: React.FC<{
+  onClose: () => void;
+  /** Cuántos días de prueba le quedan; null si no está en prueba (venció o ya paga). */
+  diasDePrueba?: number | null;
+  /** El plan de pago que tiene ahora, si tiene. */
+  planActual?: PlanDePago | null;
+}> = ({ onClose, diasDePrueba, planActual }) => {
   const enPrueba = typeof diasDePrueba === 'number' && diasDePrueba > 0;
   const [pidiendoKit, setPidiendoKit] = useState(false);
   // undefined mientras se pregunta; null si nunca ha pedido el kit. La oferta del
@@ -52,6 +98,13 @@ export const PlanesModal: React.FC<{ onClose: () => void; diasDePrueba?: number 
   const ofreceKit = pedido === null;
   const kitPedido = pedido?.estado === 'solicitado';
 
+  const titulo = planActual ? 'Tu plan y los demás' : enPrueba ? 'Estás en tu prueba gratis' : 'Elige tu plan';
+  const subtitulo = planActual
+    ? 'Puedes cambiar de plan cuando quieras.'
+    : enPrueba
+      ? `Te quedan ${diasDePrueba} ${diasDePrueba === 1 ? 'día' : 'días'} con todo desbloqueado. Después, elige un plan para seguir.`
+      : 'Tu prueba gratis terminó. Elige un plan para seguir usando todas las herramientas.';
+
   return createPortal(
     <div
       className="fixed inset-0 z-[1000] flex items-end sm:items-center justify-center bg-slate-900/50 p-0 sm:p-4"
@@ -64,66 +117,83 @@ export const PlanesModal: React.FC<{ onClose: () => void; diasDePrueba?: number 
         className="bg-white w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="relative px-6 pt-7 pb-5 text-center bg-gradient-to-br from-blue-50 via-white to-violet-50 rounded-t-3xl">
+        <div className="relative px-6 pt-7 pb-5 text-center bg-[#F8FAFC] border-b border-slate-200 rounded-t-2xl">
           <button
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="absolute top-4 right-4 w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-white/80 transition"
+            className="absolute top-4 right-4 w-9 h-9 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-200/70 transition"
           >
             <i className="fa-solid fa-xmark"></i>
           </button>
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/30">
-            <i className={`fa-solid ${enPrueba ? 'fa-gift' : 'fa-lock'} text-lg`}></i>
+          <div className="w-12 h-12 mx-auto rounded-2xl bg-[#2563EB] flex items-center justify-center text-white">
+            <i className={`fa-solid ${enPrueba ? 'fa-gift' : 'fa-layer-group'} text-lg`}></i>
           </div>
-          <h2 className="mt-3 text-lg font-bold text-slate-900">
-            {enPrueba ? 'Estás en tu prueba gratis' : 'Tu periodo de uso finalizó'}
-          </h2>
-          <p className="mt-1 text-[13px] text-slate-500">
-            {enPrueba
-              ? `Te quedan ${diasDePrueba} ${diasDePrueba === 1 ? 'día' : 'días'} con todo desbloqueado. Después, elige un plan para seguir.`
-              : 'Elige cómo seguir usando todas las herramientas de Worky.'}
-          </p>
+          <h2 className="mt-3 text-lg font-bold text-slate-900">{titulo}</h2>
+          <p className="mt-1 text-[13px] text-slate-500">{subtitulo}</p>
         </div>
 
         <div className="p-5 space-y-4">
-          {/* Pro */}
-          <section className="rounded-2xl border-2 border-blue-600 p-5 relative">
-            <span className="absolute -top-3 left-5 bg-blue-600 text-white text-[10px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full">
-              Recomendado
-            </span>
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">Pro</h3>
-                <p className="text-[12px] text-slate-500">Todo Worky, mes a mes</p>
-              </div>
-              <p className="text-right shrink-0 whitespace-nowrap">
-                <span className="text-2xl font-extrabold text-slate-900">{enPesos(PRECIO_MES)}</span>
-                <span className="text-[12px] text-slate-500"> /mes</span>
-              </p>
-            </div>
-            <ul className="mt-4 space-y-2">
-              {INCLUYE.map((t) => <Punto key={t} texto={t} />)}
-            </ul>
-            <div className="mt-5">
-              <BotonPagarWompi
-                concepto="pro_mes"
-                texto={`Pagar ${enPesos(PRECIO_MES)} con Wompi`}
-                className="w-full bg-gradient-to-br from-blue-600 to-blue-700 text-white text-sm font-bold py-3 px-4 rounded-xl shadow-md shadow-blue-500/30 hover:shadow-lg transition disabled:opacity-60"
-              />
-              <p className="mt-2 text-center text-[11px] text-slate-400">
-                Tarjeta, PSE, Nequi o Bancolombia. Se activa solo al confirmarse el pago.
-              </p>
-            </div>
-          </section>
+          {PLANES.map((plan) => {
+            const esActual = plan.id === planActual;
+            const esGratis = plan.id === 'gratis';
+            return (
+              <section
+                key={plan.id}
+                className={`rounded-2xl p-5 relative ${
+                  plan.recomendado ? 'border-2 border-blue-600' : esActual ? 'border-2 border-emerald-500' : 'border border-slate-200'
+                } ${esGratis ? 'bg-slate-50' : ''}`}
+              >
+                {(plan.recomendado || esActual || plan.pronto) && (
+                  <span className={`absolute -top-3 left-5 text-white text-[10px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full ${
+                    esActual ? 'bg-emerald-600' : plan.pronto ? 'bg-slate-400' : 'bg-blue-600'
+                  }`}>
+                    {esActual ? 'Tu plan' : plan.pronto ? 'Próximamente' : 'Recomendado'}
+                  </span>
+                )}
+                <div className="flex items-end justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-slate-900">{plan.nombre}</h3>
+                    <p className="text-[12px] text-slate-500">{plan.espacio} · {plan.detalle}</p>
+                  </div>
+                  <p className="text-right shrink-0 whitespace-nowrap">
+                    <span className="text-2xl font-extrabold text-slate-900">{plan.precio ? enPesos(plan.precio) : '$0'}</span>
+                    <span className="text-[12px] text-slate-500"> /mes</span>
+                  </p>
+                </div>
+                <ul className="mt-4 space-y-2">
+                  {plan.incluye.map((t) => <Punto key={t} texto={t} />)}
+                  {plan.proximamente?.map((t) => <Punto key={t} texto={t} pronto />)}
+                </ul>
+                {plan.concepto && !esActual && (
+                  <div className="mt-5">
+                    <BotonPagarWompi
+                      concepto={plan.concepto}
+                      texto={`Elegir ${plan.nombre} · ${enPesos(plan.precio)}`}
+                      className={`w-full text-sm font-bold py-3 px-4 rounded-xl transition disabled:opacity-60 ${
+                        plan.recomendado
+                          ? 'bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-500/30 hover:shadow-lg'
+                          : 'bg-white border border-blue-200 text-blue-700 hover:bg-blue-50'
+                      }`}
+                    />
+                  </div>
+                )}
+              </section>
+            );
+          })}
+
+          <p className="text-center text-[11px] text-slate-400 -mt-1 leading-snug">
+            Tarjeta, PSE, Nequi o Bancolombia. El plan se activa solo al confirmarse el pago.
+            Los límites de espacio y de documentos de cada plan se irán activando poco a poco.
+          </p>
 
           {/* Kit NFC */}
           {(ofreceKit || kitPedido) && (
             <section className="rounded-2xl border border-slate-200 p-5">
               <div className="flex items-end justify-between gap-3">
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">Kit NFC</h3>
-                  <p className="text-[12px] text-slate-500">Etiqueta para tu vitrina + 1.er mes de Pro</p>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-slate-900">Kit NFC + primer mes</h3>
+                  <p className="text-[12px] text-slate-500">Etiqueta para tu vitrina + 1.er mes de Pro (5 GB)</p>
                 </div>
                 <p className="text-right shrink-0 whitespace-nowrap">
                   <span className="text-xl font-extrabold text-slate-900">{enPesos(PRECIO_KIT_PRIMER_MES)}</span>
@@ -131,7 +201,7 @@ export const PlanesModal: React.FC<{ onClose: () => void; diasDePrueba?: number 
                 </p>
               </div>
               <p className="mt-3 text-[12px] text-slate-500 leading-snug">
-                Tus clientes acercan el celular y ven tu catálogo. Desde el segundo mes, {enPesos(PRECIO_MES)} al mes.
+                Tus clientes acercan el celular y ven tu catálogo. Por ahora solo entrega en Bogotá. Al segundo mes eliges Pro o Inicial.
               </p>
               <button
                 type="button"
@@ -142,6 +212,18 @@ export const PlanesModal: React.FC<{ onClose: () => void; diasDePrueba?: number 
               </button>
             </section>
           )}
+
+          {/* Espacio extra */}
+          <section className="rounded-2xl border border-dashed border-slate-300 p-4 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-slate-700">Espacio extra</h3>
+              <p className="text-[12px] text-slate-500">+5 GB adicionales, acumulables, para cualquier plan de pago</p>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-sm font-bold text-slate-700 whitespace-nowrap">+{enPesos(PRECIO_ESPACIO_EXTRA)}/mes</p>
+              <p className="text-[11px] text-slate-400">Próximamente</p>
+            </div>
+          </section>
 
           {/* Alternativa manual */}
           <section className="rounded-2xl bg-slate-50 p-4 text-center">

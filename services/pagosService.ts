@@ -7,7 +7,7 @@ import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { supabase } from './supabaseConfig';
 
-export type ConceptoDePago = 'pro_mes' | 'kit';
+export type ConceptoDePago = 'inicial_mes' | 'pro_mes' | 'empresa_mes' | 'kit';
 export type EstadoDePago = 'pendiente' | 'aprobado' | 'rechazado' | 'anulado' | 'error';
 
 /** Evento con el que se le avisa a <PagoDeVuelta> que empezó a vigilar un pago. */

@@ -916,6 +916,7 @@ export const getUserProfile = (callback: (profile: any) => void): (() => void) =
       city: data.city,
       country: data.country,
       isPro: data.is_pro ?? false,
+      plan: data.plan ?? undefined,
       trialEndsAt: data.trial_ends_at ?? null,
       subscriptionEndsAt: data.subscription_ends_at ?? null,
       isAdmin: data.is_admin ?? false,
