@@ -1,0 +1,11 @@
+import { motivoDeContrasenaDebil as m } from './contrasena.ts';
+let fallos = 0;
+const ok = (n, c) => { console.log(`${c ? '  OK  ' : ' FALLA'}  ${n}`); if (!c) fallos++; };
+ok('corta', m('Ab1') !== null);
+ok('sin mayúscula', m('abcdef1') === 'La contraseña debe tener al menos una letra mayúscula.');
+ok('sin número', m('Abcdefg') === 'La contraseña debe tener al menos un número.');
+ok('buena', m('Abcdef1') === null);
+ok('mayúscula con tilde', m('Ñandú12') === null);
+ok('número en medio', m('abC4def') === null);
+console.log(fallos ? `\n${fallos} fallos` : '\nTodo bien');
+process.exit(fallos ? 1 : 0);

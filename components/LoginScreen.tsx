@@ -8,6 +8,7 @@ import { URL_PRIVACIDAD, URL_TERMINOS, constanciaDeAceptacion } from '../utils/l
 import { WORKY_APP_URL } from '../services/catalogShareService';
 import { avatarDeIniciales } from '../utils/avatar';
 import { CampoContrasena } from './CampoContrasena';
+import { AYUDA_CONTRASENA, motivoDeContrasenaDebil } from '../utils/contrasena';
 
 interface LoginScreenProps {
   onLogin: () => void;
@@ -58,7 +59,7 @@ const getAuthErrorMessage = (err: any): string => {
     return 'Debes confirmar tu correo antes de iniciar sesión.';
   }
   if (code === 'weak_password' || has('password should be', 'password is too short')) {
-    return 'La contraseña debe tener al menos 6 caracteres.';
+    return 'La contraseña no es suficientemente segura: mínimo 6 caracteres, una mayúscula y un número.';
   }
   if (code === 'email_address_invalid' || has('is invalid', 'unable to validate email')) {
     return 'El correo electrónico no es válido.';
@@ -409,6 +410,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
         // escribe entero en un solo campo.
         if (!firstName || (!formularioCorto && !lastName) || !email || !phone || !password) {
           setError('Completa todos los campos requeridos.');
+          setLoading(false);
+          return;
+        }
+
+        const contrasenaDebil = motivoDeContrasenaDebil(password);
+        if (contrasenaDebil) {
+          setError(contrasenaDebil);
           setLoading(false);
           return;
         }
@@ -995,7 +1003,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
                     <label className="text-xs text-slate-700 font-bold uppercase mb-1.5 block tracking-wide">Contraseña *</label>
                     <CampoContrasena
                       className="w-full p-3.5 bg-slate-50 border border-slate-200 text-slate-900 font-semibold rounded-xl outline-none focus:border-blue-600 focus:bg-white transition placeholder-slate-400 text-sm"
-                      placeholder="Mínimo 6 caracteres"
+                      placeholder={AYUDA_CONTRASENA}
                       value={password}
                       onChange={e => setPassword(e.target.value)}
                       minLength={6}

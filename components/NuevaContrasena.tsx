@@ -9,6 +9,7 @@
  */
 import React, { useState } from 'react';
 import { supabase } from '../services/supabaseConfig';
+import { AYUDA_CONTRASENA, motivoDeContrasenaDebil } from '../utils/contrasena';
 
 interface Props {
   /** El correo de la cuenta que se está recuperando, si se sabe. */
@@ -30,8 +31,9 @@ export const NuevaContrasena: React.FC<Props> = ({ correo, onListo, onCancelar }
     e.preventDefault();
     // Se comprueba aquí y no solo con `minLength`: el navegador del correo
     // puede autocompletar y saltarse la validación del formulario.
-    if (password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.');
+    const debil = motivoDeContrasenaDebil(password);
+    if (debil) {
+      setError(debil);
       return;
     }
     if (password !== repetida) {
@@ -85,7 +87,7 @@ export const NuevaContrasena: React.FC<Props> = ({ correo, onListo, onCancelar }
               <input
                 type={verla ? 'text' : 'password'}
                 className="w-full p-3.5 pr-12 bg-slate-50 border border-slate-200 text-slate-900 font-semibold rounded-xl outline-none focus:border-blue-600 focus:bg-white transition placeholder-slate-400 text-sm"
-                placeholder="Mínimo 6 caracteres"
+                placeholder={AYUDA_CONTRASENA}
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 minLength={6}

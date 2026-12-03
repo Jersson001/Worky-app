@@ -34,6 +34,18 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({ onSave, onClose, cur
     }
   }, [currentSignature]);
 
+  // El lienzo se dibuja a 600×300 pero se muestra al ancho de la caja (`w-full`),
+  // que casi nunca es 600. Sin escalar, el trazo caía donde no era y solo una
+  // zona de la caja "reconocía" la firma.
+  const puntoDe = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>, canvas: HTMLCanvasElement) => {
+    const rect = canvas.getBoundingClientRect();
+    const origen = 'touches' in e ? e.touches[0] : e;
+    return {
+      x: (origen.clientX - rect.left) * (canvas.width / rect.width),
+      y: (origen.clientY - rect.top) * (canvas.height / rect.height),
+    };
+  };
+
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     if (!context) return;
     setIsDrawing(true);
@@ -41,16 +53,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({ onSave, onClose, cur
     const canvas = canvasRef.current;
     if (!canvas) return;
     
-    const rect = canvas.getBoundingClientRect();
-    let x, y;
-    
-    if ('touches' in e) {
-      x = e.touches[0].clientX - rect.left;
-      y = e.touches[0].clientY - rect.top;
-    } else {
-      x = e.clientX - rect.left;
-      y = e.clientY - rect.top;
-    }
+    const { x, y } = puntoDe(e, canvas);
     
     context.beginPath();
     context.moveTo(x, y);
@@ -62,18 +65,9 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({ onSave, onClose, cur
     const canvas = canvasRef.current;
     if (!canvas) return;
     
-    const rect = canvas.getBoundingClientRect();
-    let x, y;
-    
-    if ('touches' in e) {
-      e.preventDefault();
-      x = e.touches[0].clientX - rect.left;
-      y = e.touches[0].clientY - rect.top;
-    } else {
-      x = e.clientX - rect.left;
-      y = e.clientY - rect.top;
-    }
-    
+    if ('touches' in e) e.preventDefault();
+    const { x, y } = puntoDe(e, canvas);
+
     context.lineTo(x, y);
     context.stroke();
   };
