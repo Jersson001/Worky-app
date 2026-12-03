@@ -42,7 +42,9 @@ Deno.serve(async (req) => {
     );
     if (error) return volver('error');
 
-    await admin.from('correo_verificaciones').delete().eq('user_id', pendiente.user_id);
+    // El token NO se borra: Outlook, Gmail y otros abren los enlaces antes que la
+    // persona, y su segundo toque caía en «enlace vencido» aunque ya estuviera
+    // verificada. Repetirlo es inocuo (verifica el mismo correo) y vence a las 24 h.
     return volver('ok');
   } catch (e) {
     console.error('correo-confirmar', e);
