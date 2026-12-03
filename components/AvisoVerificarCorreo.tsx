@@ -51,7 +51,7 @@ export const AvisoVerificarCorreo: React.FC = () => {
 
   const revisar = useCallback(async (u: User | null) => {
     setUsuario(u);
-    if (!u) { setVerificado(true); return; }
+    if (!u || u.is_anonymous || !u.email) { setVerificado(true); return; }
     setVerificado(await correoVerificado(u));
   }, []);
 
@@ -119,7 +119,7 @@ export const AvisoVerificarCorreo: React.FC = () => {
     );
   }
 
-  if (!usuario || verificado || cerrado) return null;
+  if (!usuario || usuario.is_anonymous || !usuario.email || verificado || cerrado) return null;
 
   return (
     <div

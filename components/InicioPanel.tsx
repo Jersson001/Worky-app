@@ -76,6 +76,8 @@ interface InicioPanelProps {
   /** Prueba vencida y sin Pro: cotización, cuenta de cobro y factura llevan candado. */
   bloqueado?: boolean;
   onVerPlanes?: () => void;
+  /** Incrementa tras guardar o publicar el catálogo para refrescar el estado y visitas. */
+  catalogRefreshKey?: number;
 }
 
 /** Trazo de todos los iconos del Inicio. Fino: con el grueso de Font Awesome varios no se entendían. */
@@ -226,21 +228,33 @@ const Vitrina: React.FC<{
   onSubir: () => void;
   onVerCatalogo: () => void;
 }> = ({ productos, carpetas, publicado, visitas, onVerQr, onSubir, onVerCatalogo }) => (
-  <div className="bg-gradient-to-br from-rey-800 via-rey-700 to-rey-500 text-white rounded-3xl p-4 shadow-lg shadow-rey-700/30">
+  <div className="bg-white border border-slate-200 text-slate-900 rounded-2xl p-4">
     <div className="flex items-start justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
-        <div className="w-11 h-11 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
+        <div className="w-11 h-11 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
           <Store size={22} strokeWidth={TRAZO} />
         </div>
         <div className="min-w-0">
-          <span className="text-[10px] font-extrabold uppercase tracking-wider bg-white/25 px-2 py-0.5 rounded-full">Tu vitrina</span>
-          <h3 className="text-base font-extrabold leading-tight mt-1 truncate">Catálogo y QR</h3>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
+              Tu vitrina
+            </span>
+            {productos > 0 && publicado === true && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-[#0D9488] border border-emerald-200 px-2 py-0.5 rounded-full">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>
+                Publicado
+              </span>
+            )}
+          </div>
+          <h3 className="text-base font-bold tracking-tight leading-tight mt-1 truncate text-slate-900">
+            Catálogo y QR
+          </h3>
         </div>
       </div>
       {productos > 0 && (
         <button
           type="button" onClick={onVerQr}
-          className="bg-white text-rey-700 hover:bg-rey-50 px-3 py-1.5 rounded-xl text-[12px] font-extrabold flex items-center gap-1.5 shrink-0 shadow-sm transition"
+          className="bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 px-3 min-h-[44px] rounded-xl text-[12px] font-semibold flex items-center gap-1.5 shrink-0 transition"
         >
           <QrCode size={16} strokeWidth={TRAZO} /> Ver QR
         </button>
@@ -249,47 +263,49 @@ const Vitrina: React.FC<{
 
     {productos === 0 ? (
       <>
-        <p className="text-[13px] text-white/90 mt-3 leading-snug">
+        <p className="text-[13px] text-slate-500 mt-3 leading-snug">
           Sube tu primer producto y comparte tu catálogo con un QR: quien lo escanee lo ve sin registrarse.
         </p>
         <button
           type="button" onClick={onSubir}
-          className="mt-3 w-full bg-white text-slate-900 py-2.5 rounded-xl font-bold text-[13px] flex items-center justify-center gap-2 shadow-sm"
+          className="mt-3 w-full min-h-[44px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white py-2.5 rounded-xl font-semibold text-[13px] flex items-center justify-center gap-2 transition"
         >
-          <Plus size={17} strokeWidth={2} className="text-rey-600" /> Subir mi primer producto
+          <Plus size={17} strokeWidth={2} /> Subir mi primer producto
         </button>
       </>
     ) : (
       <>
-        <div className="grid grid-cols-3 gap-2 my-3.5 bg-rey-900/50 rounded-2xl p-2.5 border border-white/10">
+        <div className="grid grid-cols-3 gap-2 my-3.5 bg-[#F8FAFC] rounded-xl p-3 border border-slate-200">
           <div>
-            <p className="text-[11px] text-rey-100">Productos</p>
-            <p className="text-sm font-black">{productos}</p>
+            <p className="text-[11px] text-slate-500 font-medium">Productos</p>
+            <p className="text-sm font-bold text-slate-900">{productos}</p>
           </div>
-          <div className="border-x border-white/15 px-2">
-            <p className="text-[11px] text-rey-100">Carpetas</p>
-            <p className="text-sm font-black">{carpetas}</p>
+          <div className="border-x border-slate-200 px-2">
+            <p className="text-[11px] text-slate-500 font-medium">Carpetas</p>
+            <p className="text-sm font-bold text-slate-900">{carpetas}</p>
           </div>
           <div className="pl-1">
-            <p className="text-[11px] text-rey-100">Estado</p>
-            <p className="text-sm font-black">{publicado === null ? '—' : publicado ? 'Publicado' : 'Sin publicar'}</p>
+            <p className="text-[11px] text-slate-500 font-medium">Estado</p>
+            <p className={`text-sm font-bold ${publicado === true ? 'text-[#0D9488]' : 'text-slate-700'}`}>
+              {publicado === null ? '—' : publicado ? 'Publicado' : 'Sin publicar'}
+            </p>
           </div>
         </div>
         {visitas !== null && (
-          <p className="text-[12px] text-rey-100 -mt-1.5 mb-3 leading-snug">
+          <p className="text-[12px] text-slate-500 -mt-1.5 mb-3 leading-snug">
             {textoVisitas(visitas)}
           </p>
         )}
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button" onClick={onSubir}
-            className="py-2.5 px-3 rounded-xl bg-white text-slate-900 font-bold text-[13px] flex items-center justify-center gap-1.5 shadow-sm"
+            className="min-h-[44px] py-2.5 px-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-semibold text-[13px] flex items-center justify-center gap-1.5 transition"
           >
-            <Plus size={16} strokeWidth={2} className="text-rey-600" /> Subir producto
+            <Plus size={16} strokeWidth={2} /> Subir producto
           </button>
           <button
             type="button" onClick={onVerCatalogo}
-            className="py-2.5 px-3 rounded-xl bg-rey-900/50 text-white border border-white/25 font-bold text-[13px] flex items-center justify-center gap-1.5"
+            className="min-h-[44px] py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-semibold text-[13px] flex items-center justify-center gap-1.5 transition"
           >
             <Eye size={16} strokeWidth={TRAZO} /> Ver catálogo
           </button>
@@ -304,7 +320,7 @@ const Vitrina: React.FC<{
 export const InicioPanel: React.FC<InicioPanelProps> = ({
   contacts, totalSinLeer, userProfile, productCount, folderCount,
   onOpenChats, onOpenChat, onCrearDocumento, onOpenFinancials, onOpenCatalog, onAddProduct, onShareQr, onOpenWallet,
-  onOpenGantt, onOpenStatus, onOpenGroups, onOpenTiendas, onOpenAvisos, onOpenOpiniones, onNewContact, onOpenContactos, onOpenAdmin, contratoSlot, bloqueado, onVerPlanes,
+  onOpenGantt, onOpenStatus, onOpenGroups, onOpenTiendas, onOpenAvisos, onOpenOpiniones, onNewContact, onOpenContactos, onOpenAdmin, contratoSlot, bloqueado, onVerPlanes, catalogRefreshKey = 0,
 }) => {
   const familia = familiaDeNegocio(userProfile?.businessType);
 
@@ -326,7 +342,7 @@ export const InicioPanel: React.FC<InicioPanelProps> = ({
     try { uid = getCurrentUserId(); } catch { return; }
     tieneCatalogo(uid).then(si => { if (vigente) setPublicado(si); }).catch(() => { if (vigente) setPublicado(null); });
     return () => { vigente = false; };
-  }, [productCount > 0]);
+  }, [productCount, catalogRefreshKey]);
 
   // Su calificación, para la ficha «Opiniones». Null mientras llega o si no se pudo saber.
   const [calificacion, setCalificacion] = useState<ResumenDeCalificaciones | null>(null);
@@ -353,7 +369,7 @@ export const InicioPanel: React.FC<InicioPanelProps> = ({
     let vigente = true;
     resumenVisitas(30).then(v => { if (vigente) setVisitas(v); });
     return () => { vigente = false; };
-  }, [productCount > 0]);
+  }, [productCount, catalogRefreshKey]);
 
   const conocidos = useMemo(
     () => contacts.map(c => ({ id: c.id, clientName: c.clientName, role: c.role })),
@@ -475,12 +491,12 @@ export const InicioPanel: React.FC<InicioPanelProps> = ({
         <button
           type="button"
           onClick={onVerPlanes}
-          className={`w-full rounded-2xl p-3.5 flex items-center gap-3 text-left border shadow-sm hover:shadow-md transition ${
-            bloqueado ? 'bg-amber-50 border-amber-200' : 'bg-gradient-to-r from-blue-50 to-violet-50 border-blue-100'
+          className={`w-full rounded-2xl p-3.5 flex items-center gap-3 text-left border transition ${
+            bloqueado ? 'bg-amber-50 border-amber-200' : 'bg-white border-slate-200 hover:border-slate-300'
           }`}
         >
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white ${
-            bloqueado ? 'bg-amber-500' : 'bg-gradient-to-br from-blue-600 to-violet-600'
+            bloqueado ? 'bg-amber-500' : 'bg-[#2563EB]'
           }`}>
             <i className={`fa-solid ${bloqueado ? 'fa-lock' : 'fa-gift'}`}></i>
           </div>
@@ -595,7 +611,7 @@ export const InicioPanel: React.FC<InicioPanelProps> = ({
           <Documento tipo="collection_account" titulo="Cuenta de cobro" subtitulo="Cobro sin IVA" tip="Crea una cuenta de cobro según proyecto asignado"
             icono={HandCoins} color="bg-emerald-600 shadow-emerald-600/30" onClick={onCrearDocumento} bloqueado={bloqueado} onVerPlanes={onVerPlanes} />
           <Documento tipo="invoice" titulo="Factura" subtitulo="Con IVA, para empresas" tip="Documento con IVA para empresas"
-            icono={Receipt} color="bg-violet-700 shadow-violet-700/30" onClick={onCrearDocumento} bloqueado={bloqueado} onVerPlanes={onVerPlanes} />
+            icono={Receipt} color="bg-[#2563EB] shadow-blue-600/20" onClick={onCrearDocumento} bloqueado={bloqueado} onVerPlanes={onVerPlanes} />
           {/* El botón del contrato es del generador: se estira para igualar la
               altura de las otras baldosas, que llevan un renglón más. */}
           <div className="relative group [&>button]:h-full [&>button]:justify-center">

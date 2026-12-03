@@ -79,13 +79,28 @@ const loadProducts = async (
 
     if (error) throw error;
 
+    const esTextoLegadoError = (d?: string | null) =>
+      typeof d === 'string' && /^error al analizar la imagen\.?$/i.test(d.trim());
+
+    const idsConTextoLegado = (data || [])
+      .filter((p: any) => esTextoLegadoError(p.description))
+      .map((p: any) => p.id);
+
+    if (idsConTextoLegado.length > 0) {
+      void supabase
+        .from('products')
+        .update({ description: '' })
+        .eq('user_id', userId)
+        .in('id', idsConTextoLegado);
+    }
+
     const products = (data || []).map((p: any) => ({
       id: p.id,
       name: p.name,
       price: p.price,
       image: p.image,
       images: p.images,
-      description: p.description,
+      description: esTextoLegadoError(p.description) ? '' : p.description,
       stock: p.stock,
       categoryId: p.category_id,
       videoUrl: p.video_url ?? undefined,

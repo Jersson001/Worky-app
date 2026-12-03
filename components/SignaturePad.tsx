@@ -91,15 +91,15 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({ onSave, onClose, cur
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[60] flex items-center justify-center p-4 animate-fade-in">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl animate-scale-in">
         {/* Header */}
-        <div className="bg-gradient-to-r from-indigo-500 to-purple-600 p-6 rounded-t-2xl">
+        <div className="bg-[#2563EB] p-6 rounded-t-2xl">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center">
                 <i className="fa-solid fa-signature text-white text-xl"></i>
               </div>
-              <h2 className="text-white text-xl font-bold">Firma Digital</h2>
+              <h2 className="text-white text-xl font-bold tracking-tight">Firma Digital</h2>
             </div>
-            <button onClick={onClose} className="text-white/80 hover:text-white text-2xl">
+            <button onClick={onClose} className="text-white/80 hover:text-white min-w-[44px] min-h-[44px] rounded-xl hover:bg-white/10 flex items-center justify-center text-xl">
               <i className="fa-solid fa-times"></i>
             </button>
           </div>
@@ -139,7 +139,7 @@ export const SignaturePad: React.FC<SignaturePadProps> = ({ onSave, onClose, cur
             </button>
             <button
               onClick={saveSignature}
-              className="flex-1 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-600 hover:to-purple-700 text-white px-6 py-3 rounded-lg font-semibold transition flex items-center justify-center gap-2 shadow-lg"
+              className="flex-1 min-h-[44px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white px-6 py-3 rounded-xl font-semibold transition flex items-center justify-center gap-2"
             >
               <i className="fa-solid fa-check"></i>
               Guardar Firma

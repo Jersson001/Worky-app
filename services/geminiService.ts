@@ -52,7 +52,7 @@ export const enhanceProductImage = async (imageBase64: string): Promise<string> 
     action: 'enhanceImage',
     image: imageBase64,
   });
-  return data?.text || "Error al analizar la imagen";
+  return data?.text || "";
 };
 
 export const generateProductDescription = async (imageBase64: string, productName?: string): Promise<{
@@ -69,7 +69,7 @@ export const generateProductDescription = async (imageBase64: string, productNam
   });
 
   return data?.result ?? {
-    description: "Error al analizar la imagen",
+    description: "",
     suggestions: "",
     detectedFeatures: [],
   };

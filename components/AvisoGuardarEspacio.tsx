@@ -69,10 +69,10 @@ export const AvisoGuardarEspacio: React.FC<AvisoGuardarEspacioProps> = ({ onGoog
   };
 
   return (
-    <div className="bg-rey-50 border-t-2 border-rey-200 px-4 py-3">
+    <div className="bg-slate-50 border-t border-slate-200 px-4 py-3">
       <div className="flex items-start gap-2.5">
-        <ShieldCheck size={20} strokeWidth={1.75} className="text-rey-600 shrink-0 mt-0.5" />
-        <p className="text-rey-900 text-[13px] font-semibold leading-snug">
+        <ShieldCheck size={20} strokeWidth={1.75} className="text-[#2563EB] shrink-0 mt-0.5" />
+        <p className="text-slate-900 text-[13px] font-semibold leading-snug">
           Guarda tu espacio para no perder esta conversación si cambias de teléfono.
         </p>
       </div>
@@ -82,7 +82,7 @@ export const AvisoGuardarEspacio: React.FC<AvisoGuardarEspacioProps> = ({ onGoog
           type="button"
           onClick={guardar}
           disabled={cargando}
-          className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 px-3.5 py-2 rounded-xl text-[13px] font-bold flex items-center gap-2 shadow-sm transition disabled:opacity-60"
+          className="bg-white border border-slate-200 hover:bg-slate-100 text-slate-800 px-3.5 min-h-[44px] rounded-xl text-[13px] font-semibold flex items-center gap-2 transition disabled:opacity-60"
         >
           <LogoGoogle />
           {cargando ? 'Conectando…' : 'Continuar con Google'}
@@ -91,7 +91,7 @@ export const AvisoGuardarEspacio: React.FC<AvisoGuardarEspacioProps> = ({ onGoog
           type="button"
           onClick={onCorreo}
           disabled={cargando}
-          className="text-rey-700 hover:text-rey-900 text-[13px] font-bold px-2 py-2 underline underline-offset-2 disabled:opacity-60"
+          className="text-[#2563EB] hover:text-[#1D4ED8] text-[13px] font-semibold px-3 min-h-[44px] rounded-xl hover:bg-slate-100 transition disabled:opacity-60"
         >
           Usar mi correo
         </button>

@@ -663,13 +663,14 @@ const enlacesDeRedes = (redes?: Redes): string => {
 
 const productCard = (p: Product): string => {
   const [principal, ...resto] = fotosDe(p);
+  const desc = p.description && !/^error al analizar la imagen\.?$/i.test(p.description.trim()) ? p.description : '';
   const visor = (src: string, alt: string, clase: string) =>
     `<details class="foto ${clase}">
             <summary title="Pulsa para ampliar"><img src="${esc(src)}" alt="${esc(alt)}" loading="lazy"></summary>
           </details>`;
 
   return `
-      <article class="card">
+      <article class="card"${typeof p.stock === 'number' ? ` data-stock="${p.stock}"` : ''}>
         ${principal
           ? `<div class="galeria">
           ${visor(principal, p.name, 'principal')}
@@ -682,7 +683,7 @@ const productCard = (p: Product): string => {
           : '<div class="sin-foto">Sin foto</div>'}
         <div class="card-body">
           <h3>${esc(p.name)}</h3>
-          ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ''}
+          ${desc ? `<p class="desc">${esc(desc)}</p>` : ''}
           ${enlaceDeVideo(p.videoUrl)}
           ${p.price ? `<p class="precio">${money(p.price)}</p>` : '<p class="precio sin-precio">Consultar precio</p>'}
         </div>

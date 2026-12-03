@@ -122,39 +122,34 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
    * se registra, y una casilla premarcada no lo es.
    */
   const [aceptaLegal, setAceptaLegal] = useState(false);
+  const [llegaPorCatalogo] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('vendedor') && params.get('entrar') !== '1') return true;
+    } catch { /* sin URL legible */ }
+    return llegoInvitado();
+  });
+  const formularioCorto = llegaPorCatalogo || !!invitadoPor;
+
   // Quien llega invitado desde un catálogo casi nunca tiene cuenta: se le abre
   // directamente en «Registrarse», que si no acaba mirando un formulario de
   // acceso que no puede rellenar.
   // Quien ya tiene cuenta y pulsó «Ya tengo cuenta» en un catálogo abre en el acceso.
-  const [authMode, setAuthMode] = useState<AuthMode>(invitadoPor && !quiereEntrarConCuenta() ? 'register' : 'login');
-
-  /**
-   * Quien llega escaneando un QR ve un registro corto: nombre, correo, celular
-   * y contraseña. Nada más.
-   *
-   * Viene a escribirle a alguien, no a darse de alta en una plataforma: cada
-   * campo de más es un sitio donde abandona. Apellidos y país los aporta el
-   * onboarding exprés (apellidos van dentro del nombre; el país se asume +57,
-   * que es de donde llega todo el mundo hoy).
-   *
-   * Se lee de localStorage y no de `invitadoPor` porque el nombre del vendedor
-   * se consulta al servidor y tarda: sin esto el visitante ve el formulario
-   * largo durante un instante y luego le cambia debajo de las manos.
-   */
-  const [llegaPorCatalogo] = useState(() => llegoInvitado());
-  const formularioCorto = llegaPorCatalogo || !!invitadoPor;
+  const [authMode, setAuthMode] = useState<AuthMode>(
+    formularioCorto && !quiereEntrarConCuenta() ? 'register' : 'login',
+  );
 
   // El nombre del invitador se consulta al servidor, así que suele llegar
   // después del primer pintado: por eso no basta con el valor inicial de
   // arriba. Se ajusta una sola vez, para no pisar al que cambie de pestaña.
   const pestanaAjustada = useRef(false);
   useEffect(() => {
-    if (!invitadoPor || pestanaAjustada.current) return;
+    if ((!invitadoPor && !llegaPorCatalogo) || pestanaAjustada.current) return;
     pestanaAjustada.current = true;
     // Pidió entrar con su cuenta: se respeta, no se le cambia a «Registrarse».
     if (quiereEntrarConCuenta()) return;
     setAuthMode('register');
-  }, [invitadoPor]);
+  }, [invitadoPor, llegaPorCatalogo]);
 
   // Y lo mismo con «quiero registrarme con correo»: la marca la escribe la app
   // al leer la URL, que es un efecto y corre después del primer pintado. Sin
@@ -234,9 +229,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
    */
   const [correoInvitado, setCorreoInvitado] = useState('');
   const [celularInvitado, setCelularInvitado] = useState('');
-  const [sugerencias, setSugerencias] = useState<string[]>([]);
-  const [aliasElegido, setAliasElegido] = useState('');
-  const [buscandoAlias, setBuscandoAlias] = useState(false);
+  const [mostrarContactoOpcional, setMostrarContactoOpcional] = useState(false);
   // Con correo también se puede: el atajo no cierra la puerta de siempre.
   //
   // Arranca en el formulario si lo pidió: es lo que hace el botón «Crear mi
@@ -245,24 +238,17 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
   const [prefiereFormulario, setPrefiereFormulario] = useState(() => quiereRegistroConCorreo());
   const entradaPorAlias = formularioCorto && authMode === 'register' && !prefiereFormulario;
 
-  const pedirSugerencias = async () => {
-    const nombre = nombreParaAlias.trim();
-    if (!nombre) return;
-    setError('');
-    setBuscandoAlias(true);
-    try {
-      const { data, error: e } = await supabase.rpc('sugerir_alias', { p_nombre: nombre });
-      if (e) throw e;
-      const libres = (data as string[]) || [];
-      if (!libres.length) throw new Error('No se encontró ningún alias libre. Prueba con otro nombre.');
-      setSugerencias(libres);
-      setAliasElegido(libres[0]);
-    } catch (err: any) {
-      console.error('sugerir_alias:', err);
-      setError(err?.message || 'No se pudieron buscar aliases. Revisa tu conexión.');
-    } finally {
-      setBuscandoAlias(false);
-    }
+  /** Genera un handle limpio a partir del nombre + sufijo aleatorio (ej. maria_482). */
+  const generarAliasInvitado = (nombre: string): string => {
+    const limpio = nombre
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    const base = (limpio || 'cliente').slice(0, 24).replace(/_+$/, '') || 'cliente';
+    const sufijo = Math.floor(100 + Math.random() * 900);
+    return `${base}_${sufijo}`.slice(0, 30);
   };
 
   /**
@@ -344,29 +330,27 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
   };
 
   const entrarConAlias = async () => {
-    if (!aliasElegido) return;
+    const nombreLimpio = nombreParaAlias.trim();
+    if (!nombreLimpio) {
+      setError('Escribe tu nombre para continuar.');
+      return;
+    }
     setError('');
     setLoading(true);
     try {
-      // El vendedor viaja también en la cuenta: quien llega por QR puede acabar
-      // entrando desde otro navegador, y ahí el localStorage no existe.
       const vendedor = vendedorPendiente();
       const correo = correoInvitado.trim().toLowerCase();
       const celular = celularInvitado.trim();
+      const aliasInicial = generarAliasInvitado(nombreLimpio);
+
       const { data, error: e } = await supabase.auth.signInAnonymously({
         options: {
           data: {
-            alias: aliasElegido,
-            // Van en la metadata de la cuenta y no en `email`/`phone`: esos
-            // campos de auth exigen verificación y la cuenta dejaría de ser
-            // anónima a medias. Aquí son solo la forma de que el vendedor le
-            // encuentre, y viajan al alta para acabar en su ficha.
+            alias: aliasInicial,
+            full_name: nombreLimpio,
             ...(correo ? { correo_contacto: correo } : {}),
             ...(celular ? { celular_contacto: celular } : {}),
             ...(vendedor ? { vendedor } : {}),
-            // El alias solo se ofrece a quien llega por un QR: es un cliente. A
-            // diferencia de `vendedor`, que se borra al usarse, esta marca dura
-            // lo que la cuenta, y es lo que la mantiene como cliente al guardarla.
             rol: 'cliente',
           },
         },
@@ -374,25 +358,41 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
       if (e) throw e;
       if (!data.user) throw new Error('No se pudo crear la sesión.');
 
-      // Reservar va después de tener sesión: la función necesita saber quién
-      // pide el alias. Si otro se le adelantó en estos segundos, falla aquí y se
-      // le vuelven a ofrecer sugerencias en vez de dejarle a medias.
-      const { data: alias, error: e2 } = await supabase.rpc('reservar_alias', { p_alias: aliasElegido });
-      if (e2) {
-        await supabase.auth.signOut();
-        throw e2;
+      let aliasReservado: string | null = null;
+      let candidato = aliasInicial;
+      for (let intento = 0; intento < 3; intento++) {
+        const { data: aliasData, error: e2 } = await supabase.rpc('reservar_alias', { p_alias: candidato });
+        if (!e2) {
+          aliasReservado = aliasData as string;
+          break;
+        }
+        if (!/ya está tomado/i.test(e2.message || '')) {
+          await supabase.auth.signOut();
+          throw e2;
+        }
+        candidato = generarAliasInvitado(nombreLimpio);
       }
 
-      setCurrentUserId(data.user.id, alias as string);
-      // El correo y el celular, si los dejó, siguen el mismo camino que en el
-      // alta normal: acaban en su perfil y de ahí en la ficha que ve quien le
-      // vende. El alias hace de nombre.
-      onRegister(correo, celular, alias as string);
+      if (!aliasReservado) {
+        const { data: libres } = await supabase.rpc('sugerir_alias', { p_nombre: nombreLimpio });
+        const respaldo = (libres as string[] | null)?.[0];
+        if (!respaldo) {
+          await supabase.auth.signOut();
+          throw new Error('No se pudo asignar un identificador. Inténtalo de nuevo.');
+        }
+        const { data: aliasData, error: e3 } = await supabase.rpc('reservar_alias', { p_alias: respaldo });
+        if (e3) {
+          await supabase.auth.signOut();
+          throw e3;
+        }
+        aliasReservado = aliasData as string;
+      }
+
+      setCurrentUserId(data.user.id, aliasReservado);
+      onRegister(correo, celular, nombreLimpio);
     } catch (err: any) {
-      console.error('Entrada por alias:', err);
-      const tomado = /ya está tomado/i.test(err?.message || '');
-      setError(tomado ? 'Ese alias lo acaban de tomar. Elige otro.' : getAuthErrorMessage(err));
-      if (tomado) void pedirSugerencias();
+      console.error('Entrada de invitado:', err);
+      setError(getAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -637,24 +637,39 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
       {/* Panel izquierdo - Hero */}
       <div className="hidden md:flex w-1/2 flex-col justify-center items-center relative z-10 p-12">
         <div className="flex flex-col items-center text-center max-w-lg">
-          <img src="/worky-logo.png" alt="Worky" className="w-72 mb-6 drop-shadow-md" />
-          <h1 className="text-slate-900 text-3xl lg:text-4xl font-extrabold uppercase tracking-tight leading-tight">
-            Gestiona tus <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">proyectos</span>
-          </h1>
-          <p className="text-slate-600 mt-4 text-base font-medium leading-relaxed">
-            La plataforma inteligente para emprendedores que quieren crecer y simplificar su gestión
-          </p>
+          <img src="/worky-logo.png" alt="Worky" className="w-72 mb-6 drop-shadow-sm" />
+          {formularioCorto ? (
+            <>
+              <h1 className="text-slate-900 text-3xl lg:text-4xl font-extrabold tracking-tight leading-tight">
+                Ingresa tu nombre para <span className="text-[#2563EB]">chatear con la tienda</span>
+              </h1>
+              <p className="text-slate-500 mt-4 text-base font-medium leading-relaxed">
+                {invitadoPor
+                  ? `Consulta precios, disponibilidad y resuelve tus dudas directo con ${invitadoPor.name}.`
+                  : 'Consulta precios, disponibilidad y resuelve tus dudas directo por el chat.'}
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="text-slate-900 text-3xl lg:text-4xl font-extrabold uppercase tracking-tight leading-tight">
+                Gestiona tus <span className="text-[#2563EB]">proyectos</span>
+              </h1>
+              <p className="text-slate-500 mt-4 text-base font-medium leading-relaxed">
+                La plataforma inteligente para emprendedores que quieren crecer y simplificar su gestión
+              </p>
+            </>
+          )}
         </div>
       </div>
 
       {/* Quien llega desde un catálogo: se le dice con quién va a hablar */}
       {invitadoPor && (
-        <div className="absolute top-0 inset-x-0 z-20 bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-4 py-2.5 flex items-center justify-center gap-3 shadow-md">
+        <div className="absolute top-0 inset-x-0 z-20 bg-[#2563EB] text-white px-4 py-2.5 flex items-center justify-center gap-3 border-b border-blue-700">
           {invitadoPor.avatar && (
-            <img src={invitadoPor.avatar} alt="" className="w-8 h-8 rounded-full object-cover border-2 border-white/40" />
+            <img src={invitadoPor.avatar} alt="" className="w-8 h-8 rounded-full object-cover border border-white/40" />
           )}
           <p className="text-sm font-semibold text-center">
-            Crea tu cuenta y hablas directo con <span className="font-extrabold">{invitadoPor.name}</span>
+            Habla directo con <span className="font-bold">{invitadoPor.name}</span>
           </p>
         </div>
       )}
@@ -663,18 +678,31 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
       <div className="w-full md:w-1/2 flex items-center justify-center min-h-screen overflow-y-auto p-6 relative z-10" style={{ WebkitOverflowScrolling: 'touch' }}>
         <div className="w-full max-w-md">
           {/* Logo visible en móvil */}
-          <div className="md:hidden flex flex-col items-center mb-8 text-center">
-            <img src="/worky-logo.png" alt="Worky" className="w-44 mb-3 drop-shadow-sm" />
-            <h1 className="text-slate-900 text-xl font-extrabold uppercase tracking-tight">
-              Gestiona tus <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-indigo-600">proyectos</span>
-            </h1>
-            <p className="text-slate-600 text-xs font-medium mt-1">
-              La plataforma inteligente para emprendedores
-            </p>
+          <div className="md:hidden flex flex-col items-center mb-6 text-center">
+            <img src="/worky-logo.png" alt="Worky" className="w-40 mb-3" />
+            {formularioCorto ? (
+              <>
+                <h1 className="text-slate-900 text-xl font-extrabold tracking-tight">
+                  Ingresa tu nombre para <span className="text-[#2563EB]">chatear con la tienda</span>
+                </h1>
+                <p className="text-slate-500 text-xs font-medium mt-1">
+                  {invitadoPor ? `Conversa directo con ${invitadoPor.name}` : 'Consulta precios y resuelve tus dudas'}
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 className="text-slate-900 text-xl font-extrabold uppercase tracking-tight">
+                  Gestiona tus <span className="text-[#2563EB]">proyectos</span>
+                </h1>
+                <p className="text-slate-500 text-xs font-medium mt-1">
+                  La plataforma inteligente para emprendedores
+                </p>
+              </>
+            )}
           </div>
 
           {/* Card de formulario */}
-          <div className="bg-white rounded-3xl p-7 sm:p-8 border border-slate-200/90 shadow-2xl shadow-slate-200/60">
+          <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm">
             {/* Recuperar la contraseña. Ocupa la tarjeta entera: quien llega
                 aquí tiene un solo problema, y las pestañas de acceso y
                 registro no le sirven para nada ahora mismo. */}
@@ -770,130 +798,83 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
               </button>
             </div>
 
-            {/* Entrada por alias: lo primero que ve quien llega de un QR. */}
+            {/* Entrada rápida de invitado: solo escribe su nombre y entra directo al chat en un clic. */}
             {entradaPorAlias && (
               <div className="space-y-4">
                 <div>
-                  <h2 className="text-slate-900 text-lg font-extrabold">¿Cómo te llamas?</h2>
+                  <h2 className="text-slate-900 text-lg font-bold tracking-tight">
+                    ¿Cómo te llamas?
+                  </h2>
                   <p className="text-slate-500 text-sm mt-1">
-                    Con tu nombre basta para empezar a chatear
-                    {invitadoPor ? <> con <span className="font-bold text-slate-700">{invitadoPor.name}</span></> : null}.
+                    {invitadoPor
+                      ? <>Empieza a conversar directo con <span className="font-semibold text-slate-900">{invitadoPor.name}</span> en segundos.</>
+                      : 'Solo necesitas tu nombre para abrir el chat.'}
                   </p>
                 </div>
 
                 <div>
+                  <label className="text-xs text-slate-700 font-semibold uppercase mb-1.5 block tracking-wide">
+                    Tu nombre *
+                  </label>
                   <input
                     type="text"
-                    className="w-full p-3.5 bg-slate-50 border border-slate-200 text-slate-900 font-semibold rounded-xl outline-none focus:border-blue-600 focus:bg-white transition placeholder-slate-400 text-sm"
-                    placeholder="Ej. Jersson Escobar"
+                    className="w-full min-h-[44px] px-3.5 py-3 bg-slate-50 border border-slate-200 text-slate-900 font-medium rounded-xl outline-none focus:border-[#2563EB] focus:bg-white transition placeholder-slate-400 text-sm"
+                    placeholder="Ej. María Gómez"
                     value={nombreParaAlias}
-                    onChange={e => { setNombreParaAlias(e.target.value); setSugerencias([]); setError(''); }}
-                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void pedirSugerencias(); } }}
+                    onChange={e => { setNombreParaAlias(e.target.value); setError(''); }}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void entrarConAlias(); } }}
                     autoFocus
                   />
                 </div>
 
-                {!sugerencias.length ? (
+                <div>
                   <button
                     type="button"
-                    onClick={() => void pedirSugerencias()}
-                    disabled={!nombreParaAlias.trim() || buscandoAlias}
-                    className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-3.5 rounded-xl font-bold text-base hover:shadow-xl transition-all shadow-lg shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99]"
+                    onClick={() => setMostrarContactoOpcional(v => !v)}
+                    className="text-slate-500 hover:text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 py-1"
                   >
-                    {buscandoAlias ? 'Buscando nombres libres…' : 'Continuar'}
+                    <i className={`fa-solid ${mostrarContactoOpcional ? 'fa-chevron-up' : 'fa-chevron-down'} text-[10px]`}></i>
+                    {mostrarContactoOpcional ? 'Ocultar datos opcionales' : 'Agregar correo o WhatsApp (opcional)'}
                   </button>
-                ) : (
-                  <>
-                    <div>
-                      <p className="text-xs text-slate-700 font-bold uppercase mb-2 tracking-wide">Elige tu nombre de usuario</p>
-                      <div className="space-y-2">
-                        {sugerencias.map(s => (
-                          <button
-                            type="button"
-                            key={s}
-                            onClick={() => { setAliasElegido(s); setError(''); }}
-                            className={`w-full text-left p-3.5 rounded-xl border-2 font-bold text-sm transition-all flex items-center justify-between ${
-                              aliasElegido === s
-                                ? 'border-blue-600 bg-blue-50 text-blue-700'
-                                : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'
-                            }`}
-                          >
-                            <span>@{s}</span>
-                            {aliasElegido === s && <i className="fa-solid fa-circle-check text-blue-600"></i>}
-                          </button>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void pedirSugerencias()}
-                        disabled={buscandoAlias}
-                        className="text-blue-600 hover:text-blue-700 text-xs font-bold mt-2.5 disabled:opacity-50"
-                      >
-                        <i className="fa-solid fa-rotate mr-1"></i>
-                        Ninguno me gusta, sugiere otros
-                      </button>
-                    </div>
 
-                    {/* El correo y el celular, opcionales y con la razón dicha.
-                        No se piden para dejarle entrar —el alias basta— sino
-                        porque sin ellos la conversación no se recupera y quien
-                        vende se queda sin forma de buscarle: hoy hay catorce
-                        conversaciones así, sin un solo número. */}
-                    <div className="space-y-2.5 pt-1">
-                      <p className="text-[11px] text-slate-500 leading-snug bg-amber-50 border border-amber-200 rounded-xl p-2.5">
-                        <i className="fa-solid fa-circle-info text-amber-500 mr-1.5"></i>
-                        Déjanos cómo encontrarte. Si no,{' '}
-                        <span className="font-bold text-amber-900">
-                          al cambiar de teléfono pierdes esta conversación
-                        </span>{' '}
-                        y no hay forma de recuperarla.
-                      </p>
+                  {mostrarContactoOpcional && (
+                    <div className="space-y-2.5 pt-2">
                       <input
                         type="email"
                         value={correoInvitado}
                         onChange={e => setCorreoInvitado(e.target.value)}
-                        placeholder="Correo (opcional)"
+                        placeholder="Correo (opcional, para recuperar tu chat)"
                         autoComplete="email"
-                        className="w-full p-3 bg-slate-50 border border-slate-200 text-slate-900 font-medium rounded-xl outline-none focus:border-blue-600 focus:bg-white transition placeholder-slate-400 text-sm"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-50 border border-slate-200 text-slate-900 font-medium rounded-xl outline-none focus:border-[#2563EB] focus:bg-white transition placeholder-slate-400 text-sm"
                       />
                       <input
                         type="text"
                         value={celularInvitado}
                         onChange={e => setCelularInvitado(e.target.value)}
-                        placeholder="Celular o usuario de WhatsApp (opcional)"
+                        placeholder="Celular o WhatsApp (opcional)"
                         autoComplete="tel"
-                        className="w-full p-3 bg-slate-50 border border-slate-200 text-slate-900 font-medium rounded-xl outline-none focus:border-blue-600 focus:bg-white transition placeholder-slate-400 text-sm"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 bg-slate-50 border border-slate-200 text-slate-900 font-medium rounded-xl outline-none focus:border-[#2563EB] focus:bg-white transition placeholder-slate-400 text-sm"
                       />
                     </div>
+                  )}
+                </div>
 
-                    {error && (
-                      <div className="text-red-600 text-xs font-semibold bg-red-50 p-3 rounded-xl border border-red-200 flex items-center gap-2">
-                        <i className="fa-solid fa-circle-exclamation text-sm"></i>
-                        <span>{error}</span>
-                      </div>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => void entrarConAlias()}
-                      disabled={loading || !aliasElegido}
-                      className="w-full bg-gradient-to-r from-blue-600 to-blue-700 text-white py-3.5 rounded-xl font-bold text-base hover:shadow-xl transition-all shadow-lg shadow-blue-500/25 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.99]"
-                    >
-                      {loading ? 'Entrando…' : <>Entrar como @{aliasElegido}</>}
-                    </button>
-                  </>
-                )}
-
-                {error && !sugerencias.length && (
+                {error && (
                   <div className="text-red-600 text-xs font-semibold bg-red-50 p-3 rounded-xl border border-red-200 flex items-center gap-2">
                     <i className="fa-solid fa-circle-exclamation text-sm"></i>
                     <span>{error}</span>
                   </div>
                 )}
 
-                {/* Google, como atajo al registro de verdad. Aquí vale doble:
-                    quien entra así queda con cuenta recuperable y con su correo
-                    desde el primer momento, sin escribir una contraseña. */}
+                <button
+                  type="button"
+                  onClick={() => void entrarConAlias()}
+                  disabled={loading || !nombreParaAlias.trim()}
+                  className="w-full min-h-[44px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white py-3 rounded-xl font-semibold text-base transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {loading ? 'Entrando al chat…' : 'Chatear con la tienda'}
+                </button>
+
                 {GOOGLE_LISTO && (
                 <div className="pt-3 border-t border-slate-100 space-y-2.5">
                   <p className="text-center text-[11px] text-slate-400 font-semibold">o</p>
@@ -901,25 +882,19 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
                     type="button"
                     onClick={() => void entrarConGoogle()}
                     disabled={loading}
-                    className="w-full bg-white border border-slate-300 text-slate-700 py-3 rounded-xl font-bold text-sm hover:bg-slate-50 transition flex items-center justify-center gap-2.5 disabled:opacity-50"
+                    className="w-full min-h-[44px] bg-white border border-slate-200 text-slate-700 py-3 rounded-xl font-semibold text-sm hover:bg-slate-50 transition flex items-center justify-center gap-2.5 disabled:opacity-50"
                   >
                     <LogoGoogle />
-                    Inicia sesión con Google
+                    Continuar con Google
                   </button>
-                  <p className="text-[11px] text-slate-400 text-center leading-snug">
-                    Así no pierdes la conversación aunque cambies de teléfono.
-                  </p>
                 </div>
                 )}
 
-                {/* La nota de «podrás añadir tu correo más adelante» vivía aquí.
-                    Sobra desde que el correo se pide arriba, y decir dos veces
-                    lo mismo en la misma pantalla lo vuelve ruido. */}
                 <div className="text-center pt-3 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => { setPrefiereFormulario(true); setError(''); }}
-                    className="text-slate-500 hover:text-slate-700 text-xs font-semibold"
+                    className="text-slate-500 hover:text-slate-700 text-xs font-semibold min-h-[44px] px-3"
                   >
                     Prefiero registrarme con correo
                   </button>
@@ -1146,7 +1121,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLogin, onRegister, i
                   className="text-slate-500 hover:text-slate-700 text-xs font-semibold mt-3"
                 >
                   <i className="fa-solid fa-arrow-left mr-1"></i>
-                  Entrar solo con un nombre de usuario
+                  Entrar solo con mi nombre
                 </button>
               )}
             </div>

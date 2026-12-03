@@ -33,6 +33,8 @@ interface ProductoDelCatalogo {
   /** El comentario que se escribió al crear el producto. */
   descripcion?: string;
   precio: string;
+  /** Stock reportado en la instantánea, si existe. */
+  stock?: number;
   /** Todas sus fotos. La primera es la principal. */
   fotos: string[];
   /** El enlace a su video, ya comprobado, y cómo se llama la plataforma. */
@@ -84,14 +86,108 @@ const aviso = (texto: string) => {
     `<p style="font-family:${FUENTE};color:#64748b;text-align:center;padding:48px 24px">${escaparHtml(texto)}</p>`;
 };
 
-const boton = (texto: string, fondo: string, alPulsar: () => void): HTMLButtonElement => {
+const boton = (texto: string, fondo: string, alPulsar: () => void, colorTexto = '#fff'): HTMLButtonElement => {
   const b = document.createElement('button');
+  b.type = 'button';
   b.textContent = texto;
   b.style.cssText =
-    'border:0;cursor:pointer;padding:10px 18px;border-radius:999px;font-weight:700;' +
-    `font-size:.85rem;background:${fondo};color:#fff;font-family:${FUENTE}`;
+    'border:0;cursor:pointer;padding:10px 16px;min-height:44px;border-radius:12px;font-weight:600;' +
+    `font-size:.875rem;background:${fondo};color:${colorTexto};font-family:${FUENTE};` +
+    'display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .15s,opacity .15s';
   b.onclick = alPulsar;
   return b;
+};
+
+const inicialesDe = (nombre: string): string =>
+  nombre
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map(p => p[0]?.toUpperCase() || '')
+    .join('') || 'W';
+
+const inyectarEstilosVitrina = () => {
+  if (document.getElementById('worky-vitrina-styles')) return;
+  const style = document.createElement('style');
+  style.id = 'worky-vitrina-styles';
+  style.textContent = `
+    *, *::before, *::after { box-sizing: border-box; }
+    .wk-container {
+      max-width: 1152px;
+      margin: 0 auto;
+    }
+    .wk-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (min-width: 768px) {
+      .wk-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+    }
+    @media (min-width: 1024px) {
+      .wk-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+    }
+    .wk-chips {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+      padding: 2px 0;
+    }
+    .wk-chips::-webkit-scrollbar {
+      display: none;
+    }
+    .wk-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .wk-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .wk-card:hover {
+      border-color: #cbd5e1;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, .05);
+    }
+    .wk-btn-primary:hover { background: #1d4ed8 !important; }
+    .wk-btn-neutral:hover { background: #e2e8f0 !important; }
+    .wk-icon-btn:hover { background: #f8fafc !important; border-color: #cbd5e1 !important; }
+  `;
+  document.head.appendChild(style);
+};
+
+const youtubeEmbedUrl = (url: string): string | null => {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, '');
+    if (host === 'youtu.be') {
+      const id = u.pathname.slice(1).split('/')[0];
+      return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? `https://www.youtube.com/embed/${id}` : null;
+    }
+    if (host === 'youtube.com' || host === 'm.youtube.com') {
+      if (u.pathname === '/watch') {
+        const id = u.searchParams.get('v') || '';
+        return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? `https://www.youtube.com/embed/${id}` : null;
+      }
+      const m = u.pathname.match(/^\/(?:shorts|embed)\/([a-zA-Z0-9_-]{6,20})/);
+      return m ? `https://www.youtube.com/embed/${m[1]}` : null;
+    }
+  } catch { /* url no válida */ }
+  return null;
 };
 
 /** Para comparar nombres sin que importen mayúsculas, tildes ni espacios de más. */
@@ -166,16 +262,23 @@ export const leerCatalogo = (html: string): Catalogo => {
     return v ? { url: v.url, plataforma: NOMBRE_DE_PLATAFORMA[v.plataforma] } : undefined;
   };
 
-  const leerProducto = (card: Element): ProductoDelCatalogo => ({
-    nombre: card.querySelector('h3')?.textContent?.trim() || 'Producto',
-    // El HTML publicado ya la lleva en `.desc`; el visor no la leía.
-    descripcion: card.querySelector('.desc')?.textContent?.trim() || undefined,
-    precio: precioDe(card),
-    // Todas las <img> de la tarjeta: en el catálogo nuevo son la principal y sus
-    // miniaturas; en los publicados antes, la única que había.
-    fotos: [...card.querySelectorAll('img')].map(i => i.getAttribute('src') || '').filter(Boolean),
-    video: videoDe(card),
-  });
+  const leerProducto = (card: Element): ProductoDelCatalogo => {
+    const rawStock = card.getAttribute('data-stock');
+    const stockNum = rawStock !== null && rawStock !== '' && !Number.isNaN(Number(rawStock)) ? Number(rawStock) : undefined;
+    const rawDesc = card.querySelector('.desc')?.textContent?.trim();
+    const descripcion = rawDesc && !/^error al analizar la imagen\.?$/i.test(rawDesc) ? rawDesc : undefined;
+    return {
+      nombre: card.querySelector('h3')?.textContent?.trim() || 'Producto',
+      // El HTML publicado ya la lleva en `.desc`; el visor no la leía.
+      descripcion,
+      precio: precioDe(card),
+      stock: stockNum,
+      // Todas las <img> de la tarjeta: en el catálogo nuevo son la principal y sus
+      // miniaturas; en los publicados antes, la única que había.
+      fotos: [...card.querySelectorAll('img')].map(i => i.getAttribute('src') || '').filter(Boolean),
+      video: videoDe(card),
+    };
+  };
 
   // Nombre y portada se buscan en la cabecera de la propia carpeta: con
   // subcarpetas dentro, buscar en todo el elemento le daría a una carpeta sin
@@ -234,7 +337,7 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
   // El body de la app es oscuro con letra clara (ver index.html), pensado para
   // las pantallas de dentro. Esta página es de un visitante y es clara: sin
   // esto, los avisos salen en gris sobre casi negro.
-  document.body.style.background = '#f1f5f9';
+  document.body.style.background = '#f8fafc';
   document.body.style.color = '#0f172a';
 
   aviso('Cargando catálogo…');
@@ -261,623 +364,258 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
 
   // ── Estado ────────────────────────────────────────────────────────────────
   const meGustan: FotoElegida[] = [];
-  let carpetaAbierta: CarpetaDelCatalogo | null = null;
-  /** La subcarpeta abierta dentro de `carpetaAbierta`, si hay una. */
-  let subcarpetaAbierta: CarpetaDelCatalogo | null = null;
+  let busqueda = '';
+  let carpetaFiltro: string | null = null;
+  let subcarpetaFiltro: string | null = null;
 
-  const gusta = (src: string) => meGustan.some(f => f.imagen === src);
+  /** Todos los productos del catálogo para detectar si el negocio usa stock > 0. */
+  const todosLosProductos: ProductoDelCatalogo[] = [
+    ...cat.carpetas.flatMap(c => [...c.productos, ...(c.subcarpetas ?? []).flatMap(s => s.productos)]),
+    ...cat.sueltos,
+  ];
+  const usaStock = todosLosProductos.some(p => (p.stock ?? 0) > 0);
 
+  const gusta = (src: string) => !!src && meGustan.some(f => f.imagen === src);
+  const productoSeleccionado = (p: ProductoDelCatalogo): boolean =>
+    p.fotos.length > 0
+      ? p.fotos.some(src => meGustan.some(f => f.imagen === src))
+      : meGustan.some(f => f.etiqueta === p.nombre && !f.imagen);
+
+  const toggleProductoRapido = (p: ProductoDelCatalogo) => {
+    if (productoSeleccionado(p)) {
+      for (let idx = meGustan.length - 1; idx >= 0; idx--) {
+        const item = meGustan[idx];
+        const coincide = p.fotos.length > 0
+          ? p.fotos.includes(item.imagen)
+          : (item.etiqueta === p.nombre && !item.imagen);
+        if (coincide) meGustan.splice(idx, 1);
+      }
+      pintarCinta();
+      pintarContenido();
+      return;
+    }
+    if (meGustan.length >= MAX_ELEGIDAS) {
+      alert(`Puedes seleccionar hasta ${MAX_ELEGIDAS} productos por consulta.`);
+      return;
+    }
+    meGustan.push({ imagen: p.fotos[0] || '', etiqueta: etiquetaDe(p.nombre, 0) });
+    pintarCinta();
+    pintarContenido();
+  };
+
+  inyectarEstilosVitrina();
   document.body.innerHTML = '';
   document.body.style.fontFamily = FUENTE;
   document.body.style.margin = '0';
-  // Sitio abajo para la cinta y la barra, que van fijas y taparían el final.
-  document.body.style.paddingBottom = '140px';
+  document.body.style.background = '#f8fafc';
+  document.body.style.color = '#0f172a';
+  document.body.style.paddingBottom = '104px';
 
-  // ── Cabecera ──────────────────────────────────────────────────────────────
+  // ── Header de Tienda estilo Marca Moderna ─────────────────────────────────
+  const estaGuardada = () => leerTiendas().some(t => t.id === userId);
+  const vieneDeWorky = (() => {
+    try {
+      return !!document.referrer && new URL(document.referrer).origin === window.location.origin;
+    } catch {
+      return false;
+    }
+  })();
+
   const cabecera = document.createElement('header');
   cabecera.style.cssText =
-    'background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;padding:24px 16px;text-align:center';
-  cabecera.innerHTML =
-    (cat.logo
-      ? `<img src="${escaparHtml(cat.logo)}" alt="" style="width:64px;height:64px;border-radius:16px;object-fit:cover;background:#fff;margin-bottom:10px">`
-      : '') +
-    `<h1 style="font-size:1.4rem;font-weight:700;margin:0">${escaparHtml(cat.negocio)}</h1>` +
-    (cat.ubicacion
-      ? `<p style="font-size:.9rem;font-weight:600;margin:6px 0 0">📍 ${escaparHtml(cat.ubicacion)}</p>`
-      : '') +
-    (cat.ciudad ? `<p style="opacity:.85;font-size:.88rem;margin:4px 0 0">${escaparHtml(cat.ciudad)}</p>` : '');
+    'position:sticky;top:0;z-index:15;background:rgba(255,255,255,.97);backdrop-filter:blur(10px);' +
+    'border-bottom:1px solid #e2e8f0';
 
-  // Las redes del negocio, como píldoras. Se crean con el DOM y no con texto: el
-  // enlace va a `href` ya comprobado como https, nunca dentro de un innerHTML.
-  if (cat.redes?.length) {
-    const fila = document.createElement('div');
-    fila.style.cssText = 'display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:12px';
-    cat.redes.forEach(r => {
-      const a = document.createElement('a');
-      a.href = r.url;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      a.textContent = r.nombre;
-      a.style.cssText =
-        'color:#fff;text-decoration:none;font-size:.78rem;font-weight:600;padding:5px 12px;' +
-        'border:1px solid rgba(255,255,255,.6);border-radius:999px';
-      fila.appendChild(a);
-    });
-    cabecera.appendChild(fila);
+  const cabeceraInner = document.createElement('div');
+  cabeceraInner.className = 'wk-container';
+  cabeceraInner.style.cssText = 'padding:12px 16px;display:flex;flex-direction:column;gap:8px';
+
+  const filaSuperior = document.createElement('div');
+  filaSuperior.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px';
+
+  const bloqueTienda = document.createElement('div');
+  bloqueTienda.style.cssText = 'display:flex;align-items:center;gap:10px;min-width:0;flex:1';
+
+  if (vieneDeWorky && window.history.length > 1) {
+    const volverAtras = document.createElement('button');
+    volverAtras.type = 'button';
+    volverAtras.textContent = '←';
+    volverAtras.setAttribute('aria-label', 'Volver');
+    volverAtras.title = 'Volver';
+    volverAtras.className = 'wk-icon-btn';
+    volverAtras.style.cssText =
+      'border:1px solid #e2e8f0;cursor:pointer;width:40px;height:40px;border-radius:10px;font-weight:700;' +
+      `font-size:1rem;background:#fff;color:#334155;font-family:${FUENTE};flex:none;display:inline-flex;align-items:center;justify-content:center`;
+    volverAtras.onclick = () => history.back();
+    bloqueTienda.appendChild(volverAtras);
   }
 
-  // ── Chatear, siempre a la vista ───────────────────────────────────────────
-  const barraChat = document.createElement('div');
-  barraChat.style.cssText =
-    'position:sticky;top:0;z-index:15;background:rgba(241,245,249,.94);backdrop-filter:blur(8px);' +
-    'padding:8px 16px;border-bottom:1px solid #e2e8f0';
-  const volverAtras = document.createElement('button');
-  volverAtras.textContent = '← Volver';
-  volverAtras.style.cssText =
-    `border:0;cursor:pointer;padding:11px 14px;border-radius:999px;font-weight:700;` +
-    `font-size:.85rem;background:#e2e8f0;color:#334155;font-family:${FUENTE};flex:none;white-space:nowrap`;
-  volverAtras.onclick = () => history.back();
+  const avatarEl = document.createElement('div');
+  avatarEl.style.cssText =
+    'width:44px;height:44px;border-radius:9999px;overflow:hidden;flex:none;border:1px solid #e2e8f0;' +
+    'background:#eff6ff;color:#2563eb;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.92rem';
+  if (cat.logo) {
+    avatarEl.innerHTML = `<img src="${escaparHtml(cat.logo)}" alt="${escaparHtml(cat.negocio)}" style="width:100%;height:100%;object-fit:cover;display:block">`;
+  } else {
+    avatarEl.textContent = inicialesDe(cat.negocio);
+  }
 
-  const irAlChat = boton(`💬 Chatear con ${cat.negocio}`, '#2563eb', () => {
+  const infoTienda = document.createElement('div');
+  infoTienda.style.cssText = 'min-width:0;flex:1';
+
+  const nombreYRating = document.createElement('div');
+  nombreYRating.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0';
+
+  const tituloTienda = document.createElement('h1');
+  tituloTienda.textContent = cat.negocio;
+  tituloTienda.style.cssText =
+    'font-size:1.05rem;font-weight:700;letter-spacing:-0.02em;color:#0f172a;margin:0;' +
+    'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%';
+
+  const chipOpiniones = document.createElement('button');
+  chipOpiniones.type = 'button';
+  chipOpiniones.style.cssText =
+    'border:1px solid #e2e8f0;cursor:pointer;padding:2px 8px;border-radius:999px;font-weight:600;' +
+    `font-size:.74rem;background:#f8fafc;color:#475569;font-family:${FUENTE};display:none;line-height:1.4;white-space:nowrap`;
+  chipOpiniones.onclick = () => abrirOpiniones();
+
+  nombreYRating.append(tituloTienda, chipOpiniones);
+  infoTienda.appendChild(nombreYRating);
+
+  const lugarTexto = [cat.ubicacion, cat.ciudad].filter(Boolean).join(' · ');
+  if (lugarTexto || cat.redes?.length) {
+    const subMeta = document.createElement('div');
+    subMeta.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:2px';
+    if (lugarTexto) {
+      const loc = document.createElement('span');
+      loc.textContent = lugarTexto;
+      loc.style.cssText =
+        'font-size:.75rem;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px';
+      subMeta.appendChild(loc);
+    }
+    if (cat.redes?.length) {
+      cat.redes.slice(0, 3).forEach(r => {
+        const a = document.createElement('a');
+        a.href = r.url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = r.nombre;
+        a.style.cssText =
+          'color:#2563eb;text-decoration:none;font-size:.72rem;font-weight:600';
+        subMeta.appendChild(a);
+      });
+    }
+    infoTienda.appendChild(subMeta);
+  }
+
+  bloqueTienda.append(avatarEl, infoTienda);
+
+  const accionesDerecha = document.createElement('div');
+  accionesDerecha.style.cssText = 'display:flex;align-items:center;gap:6px;flex:none';
+
+  const irAlChat = document.createElement('button');
+  irAlChat.type = 'button';
+  irAlChat.className = 'wk-icon-btn';
+  irAlChat.style.cssText =
+    `height:40px;padding:0 12px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;` +
+    `font-family:${FUENTE};font-size:.82rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap`;
+  irAlChat.innerHTML =
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>' +
+    '<span>Chatear</span>';
+  irAlChat.onclick = () => {
     window.location.href = `/?vendedor=${encodeURIComponent(userId)}`;
-  });
-  irAlChat.style.cssText += ';flex:1;padding:11px 16px';
+  };
 
-  const filaBotones = document.createElement('div');
-  filaBotones.style.cssText = 'display:flex;gap:8px;align-items:center';
-  filaBotones.append(volverAtras, irAlChat);
+  const estiloIconoOutline =
+    `width:40px;height:40px;border-radius:10px;border:1px solid #e2e8f0;background:#fff;color:#334155;` +
+    `font-family:${FUENTE};cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none;transition:background .15s,border-color .15s,color .15s`;
 
-  // Entrada a las tiendas guardadas. Solo aparece si hay alguna: en la primera
-  // visita no hay nada que abrir y sería un botón que no hace nada.
+  const compartirBtn = document.createElement('button');
+  compartirBtn.type = 'button';
+  compartirBtn.className = 'wk-icon-btn';
+  compartirBtn.setAttribute('aria-label', 'Compartir tienda');
+  compartirBtn.title = 'Compartir tienda';
+  compartirBtn.style.cssText = estiloIconoOutline;
+  compartirBtn.innerHTML =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>' +
+    '<line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
+  compartirBtn.onclick = async () => {
+    const texto = `Mira este catálogo:\n${enlace}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ text: texto, url: enlace });
+        return;
+      } catch { /* fallback a WhatsApp */ }
+    }
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, '_blank');
+  };
+
+  const copiarBtn = document.createElement('button');
+  copiarBtn.type = 'button';
+  copiarBtn.className = 'wk-icon-btn';
+  copiarBtn.setAttribute('aria-label', 'Copiar enlace');
+  copiarBtn.title = 'Copiar enlace';
+  copiarBtn.style.cssText = estiloIconoOutline;
+  const svgCopiar =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+  const svgCopiado =
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<polyline points="20 6 9 17 4 12"/></svg>';
+  copiarBtn.innerHTML = svgCopiar;
+  copiarBtn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(enlace);
+      copiarBtn.innerHTML = svgCopiado;
+      copiarBtn.style.color = '#0d9488';
+      copiarBtn.style.borderColor = '#a7f3d0';
+      copiarBtn.style.background = '#ecfdf5';
+      copiarBtn.title = '¡Enlace copiado!';
+      setTimeout(() => {
+        copiarBtn.innerHTML = svgCopiar;
+        copiarBtn.style.color = '#334155';
+        copiarBtn.style.borderColor = '#e2e8f0';
+        copiarBtn.style.background = '#fff';
+        copiarBtn.title = 'Copiar enlace';
+      }, 2000);
+    } catch { /* sin portapapeles */ }
+  };
+
+  const guardar = document.createElement('button');
+  guardar.type = 'button';
+  guardar.className = 'wk-icon-btn';
+  guardar.style.cssText = estiloIconoOutline;
+
+  const pintarGuardar = () => {
+    const g = estaGuardada();
+    guardar.setAttribute('aria-label', g ? 'Siguiendo tienda' : 'Seguir tienda');
+    guardar.title = g ? 'Siguiendo — toca para dejar de seguir' : 'Seguir tienda';
+    guardar.style.background = g ? '#ecfdf5' : '#fff';
+    guardar.style.color = g ? '#0d9488' : '#334155';
+    guardar.style.borderColor = g ? '#a7f3d0' : '#e2e8f0';
+    guardar.innerHTML = g
+      ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>'
+      : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+  };
+
   const chipTiendas = document.createElement('button');
+  chipTiendas.type = 'button';
+  chipTiendas.className = 'wk-btn-neutral';
   chipTiendas.style.cssText =
-    'border:0;background:none;cursor:pointer;padding:6px 2px 0;width:100%;text-align:center;' +
-    `color:#475569;font-size:.78rem;font-weight:700;font-family:${FUENTE}`;
+    'border:1px solid #e2e8f0;background:#f8fafc;cursor:pointer;padding:0 10px;height:34px;border-radius:999px;' +
+    `color:#475569;font-size:.75rem;font-weight:600;font-family:${FUENTE};white-space:nowrap;align-self:flex-start`;
   chipTiendas.onclick = () => abrirTiendasGuardadas();
 
   const pintarChip = () => {
     const n = leerTiendas().length;
-    chipTiendas.style.display = n ? 'block' : 'none';
-    chipTiendas.textContent = `❤️ Tiendas que sigo (${n})`;
+    chipTiendas.style.display = n ? 'inline-flex' : 'none';
+    chipTiendas.style.alignItems = 'center';
+    chipTiendas.textContent = `Tiendas que sigo (${n})`;
   };
 
-  barraChat.append(filaBotones, chipTiendas);
-
-  const contenido = document.createElement('div');
-  contenido.style.cssText = 'max-width:960px;margin:0 auto;padding:16px';
-
-  const cinta = document.createElement('div');
-  const barraInferior = document.createElement('div');
-
-  document.body.append(cabecera, barraChat, contenido, cinta, barraInferior);
-
-  // ── Opiniones: la calificación de la tienda, a la vista ──────────────────────
-  //
-  // La ve cualquiera que escanee el QR, sin cuenta: es lo que le dice a un
-  // desconocido si puede fiarse. Se lee de la base en vivo y no del HTML
-  // publicado, así que los catálogos ya publicados la estrenan sin republicar.
-  const chipOpiniones = document.createElement('button');
-  chipOpiniones.style.cssText =
-    'border:0;cursor:pointer;margin-top:12px;padding:8px 16px;border-radius:999px;font-weight:700;' +
-    `font-size:.9rem;background:rgba(255,255,255,.2);color:#fff;font-family:${FUENTE};display:none`;
-  chipOpiniones.onclick = () => abrirOpiniones();
-  cabecera.appendChild(chipOpiniones);
-
-  const pintarChipOpiniones = async () => {
-    const r = await resumenDeCalificaciones(userId);
-    if (!r) return; // sin la migración o sin red: la página se ve igual, sin estrellas
-    chipOpiniones.textContent = textoDeLaCabecera(r.total, r.promedio);
-    chipOpiniones.style.display = 'inline-block';
-  };
-  void pintarChipOpiniones();
-
-  // ── Visor de una foto, con el «me gusta» encima ───────────────────────────
-  //
-  // Se abre sobre una foto concreta pero se queda con el producto entero: desde
-  // dentro se pasa a la siguiente y a la anterior sin volver a la rejilla, que
-  // es como se mira un producto con cuatro fotos —frente, espalda, detalle—.
-  const abrirFoto = (producto: ProductoDelCatalogo, desde: number) => {
-    let i = desde;
-
-    const capa = document.createElement('div');
-    capa.style.cssText =
-      'position:fixed;inset:0;z-index:30;background:rgba(2,6,23,.94);display:flex;' +
-      'flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px';
-
-    const foto = document.createElement('img');
-    foto.style.cssText =
-      'max-width:100%;max-height:calc(100vh - 230px);object-fit:contain;border-radius:10px';
-
-    const cerrar = document.createElement('button');
-    cerrar.textContent = '×';
-    cerrar.setAttribute('aria-label', 'Cerrar');
-    cerrar.style.cssText =
-      'position:absolute;top:12px;right:16px;background:transparent;border:0;color:#fff;' +
-      'font-size:2.4rem;line-height:1;cursor:pointer';
-
-    const rotulo = document.createElement('p');
-    rotulo.style.cssText = 'color:#e2e8f0;font-size:.9rem;margin:0;text-align:center';
-
-    // El precio también aquí: quien amplía una foto para mirarla de cerca es
-    // justo quien está decidiendo, y hasta ahora tenía que cerrar para verlo.
-    const precio = document.createElement('p');
-    precio.style.cssText =
-      'color:#fff;font-size:1.15rem;font-weight:800;margin:0;text-align:center';
-
-    const gustar = document.createElement('button');
-    gustar.style.cssText =
-      'border:0;cursor:pointer;padding:14px 28px;border-radius:999px;font-weight:700;' +
-      `font-size:1rem;color:#fff;font-family:${FUENTE}`;
-
-    /** Las flechas van fijas a los lados, fuera del camino de la foto. */
-    const flecha = (texto: string, lado: 'left' | 'right', alPulsar: () => void) => {
-      const b = document.createElement('button');
-      b.textContent = texto;
-      b.setAttribute('aria-label', lado === 'left' ? 'Foto anterior' : 'Foto siguiente');
-      b.style.cssText =
-        `position:absolute;${lado}:10px;top:50%;transform:translateY(-50%);width:44px;height:44px;` +
-        'border:0;border-radius:999px;background:rgba(15,23,42,.65);color:#fff;font-size:1.6rem;' +
-        'line-height:44px;cursor:pointer;padding:0';
-      b.onclick = alPulsar;
-      return b;
-    };
-
-    const mostrar = (n: number) => {
-      // Da la vuelta en los extremos: con cuatro fotos, seguir tocando
-      // «siguiente» al llegar al final no debe dejar la flecha muerta.
-      i = (n + producto.fotos.length) % producto.fotos.length;
-      const src = producto.fotos[i];
-      const etiqueta = etiquetaDe(producto.nombre, i);
-      foto.src = src;
-      foto.alt = etiqueta;
-      rotulo.textContent = producto.fotos.length > 1
-        ? `${etiqueta} · ${i + 1} de ${producto.fotos.length}`
-        : etiqueta;
-      precio.textContent = producto.precio;
-      precio.style.display = producto.precio ? 'block' : 'none';
-      const puesto = gusta(src);
-      gustar.textContent = puesto ? '♥ Ya te gusta — quitar' : '♡ Me gusta';
-      gustar.style.background = puesto ? '#e11d48' : '#2563eb';
-    };
-
-    function cerrarVisor() {
-      document.removeEventListener('keydown', porTeclado);
-      capa.remove();
-    }
-
-    const porTeclado = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') mostrar(i + 1);
-      else if (e.key === 'ArrowLeft') mostrar(i - 1);
-      else if (e.key === 'Escape') cerrarVisor();
-    };
-
-    gustar.onclick = () => {
-      const src = producto.fotos[i];
-      if (gusta(src)) {
-        meGustan.splice(meGustan.findIndex(x => x.imagen === src), 1);
-        mostrar(i);
-        pintarCinta();
-        pintarContenido();
-        return;
-      }
-      if (meGustan.length >= MAX_ELEGIDAS) {
-        alert(`Puedes mandar hasta ${MAX_ELEGIDAS} fotos de una vez.`);
-        return;
-      }
-      meGustan.push({ imagen: src, etiqueta: etiquetaDe(producto.nombre, i) });
-      pintarCinta();
-      pintarContenido();
-      // Se minimiza sola: el gesto es «esta me gusta» y sigo mirando, no
-      // quedarse en la foto para tener que cerrarla a mano.
-      cerrarVisor();
-    };
-
-    cerrar.onclick = cerrarVisor;
-    capa.append(cerrar, foto, rotulo, precio, gustar);
-    if (producto.fotos.length > 1) {
-      capa.append(
-        flecha('‹', 'left', () => mostrar(i - 1)),
-        flecha('›', 'right', () => mostrar(i + 1)),
-      );
-    }
-    mostrar(i);
-    // Tocar el fondo cierra; tocar la foto, las flechas o el botón, no.
-    capa.onclick = e => { if (e.target === capa) cerrarVisor(); };
-    document.addEventListener('keydown', porTeclado);
-    document.body.appendChild(capa);
-  };
-
-  /**
-   * «Pregunta el precio»: marca la foto del producto y abre el mensaje con la
-   * pregunta ya escrita.
-   *
-   * Lo que había era el letrero «Consultar precio», que la gente intentaba
-   * tocar y no hacía nada. Preguntar un precio es exactamente para lo que está
-   * el chat con el vendedor, y la foto va con la pregunta para que sepa de cuál
-   * de sus productos le hablan.
-   */
-  function preguntarPrecio(p: ProductoDelCatalogo) {
-    const src = p.fotos[0];
-    if (src && !gusta(src)) {
-      if (meGustan.length >= MAX_ELEGIDAS) {
-        alert(`Puedes mandar hasta ${MAX_ELEGIDAS} fotos de una vez.`);
-      } else {
-        meGustan.push({ imagen: src, etiqueta: etiquetaDe(p.nombre, 0) });
-        pintarCinta();
-        pintarContenido();
-      }
-    }
-    abrirMensaje(`Hola, ¿cuánto vale ${p.nombre}?`);
-  }
-
-  // ── Tarjeta de producto ───────────────────────────────────────────────────
-  const tarjeta = (p: ProductoDelCatalogo, nombreCarpeta?: string): HTMLElement => {
-    const art = document.createElement('article');
-    art.style.cssText =
-      'background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(15,23,42,.1);' +
-      'display:flex;flex-direction:column';
-
-    if (!p.fotos.length) {
-      const sin = document.createElement('div');
-      sin.textContent = 'Sin foto';
-      sin.style.cssText =
-        'height:180px;display:flex;align-items:center;justify-content:center;background:#e2e8f0;' +
-        'color:#94a3b8;font-size:.85rem';
-      art.appendChild(sin);
-    } else {
-      /** Una foto pulsable, con su corazón si ya gusta. */
-      const hueco = (src: string, i: number, alto: number, ancho?: number) => {
-        const caja = document.createElement('button');
-        caja.style.cssText =
-          `position:relative;border:0;padding:0;cursor:pointer;background:#e2e8f0;display:block;` +
-          `width:${ancho ? `${ancho}px` : '100%'};height:${alto}px;overflow:hidden;` +
-          (ancho ? 'border-radius:8px;flex:none;' : '');
-        caja.innerHTML =
-          `<img src="${escaparHtml(src)}" alt="${escaparHtml(p.nombre)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">`;
-        // El precio va encima de la foto, también en las miniaturas: en una
-        // carpeta con varios modelos es lo que se compara de un vistazo, y
-        // tenerlo solo al pie de la tarjeta obliga a entrar en cada una.
-        if (p.precio) {
-          const etiquetaPrecio = document.createElement('span');
-          etiquetaPrecio.textContent = p.precio;
-          const chico = alto <= 70;
-          etiquetaPrecio.style.cssText =
-            `position:absolute;left:0;right:0;bottom:0;background:rgba(2,6,23,.66);color:#fff;` +
-            `font-weight:700;text-align:center;padding:${chico ? '1px 2px' : '3px 6px'};` +
-            `font-size:${chico ? '.56rem' : '.82rem'};white-space:nowrap;overflow:hidden;` +
-            'text-overflow:ellipsis';
-          caja.appendChild(etiquetaPrecio);
-        }
-        if (gusta(src)) {
-          const c = document.createElement('span');
-          c.textContent = '♥';
-          c.style.cssText =
-            'position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:999px;' +
-            'background:#e11d48;color:#fff;font-size:14px;line-height:24px;text-align:center';
-          caja.appendChild(c);
-        }
-        caja.onclick = () => abrirFoto(p, i);
-        return caja;
-      };
-
-      art.appendChild(hueco(p.fotos[0], 0, 180));
-
-      if (p.fotos.length > 1) {
-        const minis = document.createElement('div');
-        minis.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;padding:8px 8px 0';
-        p.fotos.slice(1).forEach((src, k) => minis.appendChild(hueco(src, k + 1, 56, 56)));
-        art.appendChild(minis);
-      }
-    }
-
-    const cuerpo = document.createElement('div');
-    cuerpo.style.cssText = 'padding:12px;display:flex;flex-direction:column;gap:8px;flex:1';
-
-    // El comentario del producto va debajo del nombre. Si el nombre solo repite el
-    // título de la carpeta abierta —«Camisetas hombre» dentro de «Camisetas
-    // hombre»—, el comentario ocupa su sitio: decir dos veces lo mismo no informa
-    // y el comentario sí. Sin comentario se deja el nombre, que es lo que hay.
-    const repiteCarpeta =
-      !!nombreCarpeta && !!p.descripcion && sinAdornos(p.nombre) === sinAdornos(nombreCarpeta);
-
-    if (!repiteCarpeta) {
-      const titulo = document.createElement('h3');
-      titulo.textContent = p.nombre;
-      titulo.style.cssText = 'font-size:.95rem;font-weight:600;margin:0';
-      cuerpo.appendChild(titulo);
-    }
-    if (p.descripcion) {
-      const nota = document.createElement('p');
-      nota.textContent = p.descripcion;
-      nota.style.cssText = repiteCarpeta
-        ? 'font-size:.95rem;font-weight:600;margin:0;line-height:1.35;white-space:pre-line'
-        : 'font-size:.85rem;color:#64748b;margin:0;line-height:1.35;white-space:pre-line';
-      cuerpo.appendChild(nota);
-    }
-
-    if (p.video) {
-      const enlace = document.createElement('a');
-      enlace.href = p.video.url;
-      enlace.target = '_blank';
-      enlace.rel = 'noopener noreferrer';
-      enlace.textContent = `▶ Ver video en ${p.video.plataforma}`;
-      enlace.style.cssText = 'font-size:.85rem;font-weight:600;color:#2563eb;text-decoration:none';
-      cuerpo.appendChild(enlace);
-    }
-
-    if (p.precio) {
-      const precio = document.createElement('p');
-      precio.textContent = p.precio;
-      precio.style.cssText = 'font-size:1.02rem;font-weight:700;color:#2563eb;margin:0';
-      cuerpo.appendChild(precio);
-    } else {
-      const preguntar = boton('Pregunta el precio', '#2563eb', () => preguntarPrecio(p));
-      preguntar.style.cssText += ';width:100%;padding:9px 12px;margin-top:auto';
-      cuerpo.appendChild(preguntar);
-    }
-    art.appendChild(cuerpo);
-    return art;
-  };
-
-  const rejillaDe = (productos: ProductoDelCatalogo[], nombreCarpeta?: string): HTMLElement => {
-    const g = document.createElement('div');
-    g.style.cssText =
-      'display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px';
-    productos.forEach(p => g.appendChild(tarjeta(p, nombreCarpeta)));
-    return g;
-  };
-
-  // ── Contenido: fichas de carpeta, o el interior de una ────────────────────
-
-  /** Todos los productos de una carpeta: los suyos y los de sus subcarpetas. */
-  const productosDeCarpeta = (c: CarpetaDelCatalogo): ProductoDelCatalogo[] => [
-    ...c.productos,
-    ...(c.subcarpetas ?? []).flatMap(s => s.productos),
-  ];
-
-  /**
-   * La ficha de una carpeta o subcarpeta.
-   *
-   * Sin números: cuántos productos hay no le dice nada a quien mira, y una
-   * carpeta con uno solo parecía un error. Con foto, el nombre va en el pie; sin
-   * foto el nombre ya es la portada, que por eso se hace más alta para llenar el
-   * mismo sitio que una ficha con foto y pie.
-   */
-  function fichaDeCarpeta(c: CarpetaDelCatalogo, alAbrir: () => void): HTMLButtonElement {
-    const f = document.createElement('button');
-    f.style.cssText =
-      'background:#fff;border:0;border-radius:14px;overflow:hidden;cursor:pointer;padding:0;' +
-      'box-shadow:0 1px 3px rgba(15,23,42,.1);display:flex;flex-direction:column;text-align:left';
-    f.innerHTML = c.portada
-      ? `<img src="${escaparHtml(c.portada)}" alt="" style="width:100%;height:110px;object-fit:cover;display:block">` +
-        `<span style="display:block;padding:10px 12px;font-weight:700;font-size:.95rem;line-height:1.25">${escaparHtml(c.nombre)}</span>`
-      : portadaDeNombre(c.nombre, 150);
-    f.onclick = alAbrir;
-    return f;
-  }
-
-  function pintarContenido() {
-    contenido.innerHTML = '';
-
-    // Con una sola carpeta no se pinta ninguna: una carpeta suelta que hay que
-    // abrir solo esconde el catálogo y hace pensar que falta algo. Con
-    // subcarpetas sí: abrirla es lo que enseña cómo está dividida.
-    const conCarpetas = cat.carpetas.length > 1 || cat.carpetas.some(c => c.subcarpetas?.length);
-
-    if (!conCarpetas) {
-      const todos = [...cat.carpetas.flatMap(productosDeCarpeta), ...cat.sueltos];
-      contenido.appendChild(
-        todos.length
-          ? rejillaDe(todos)
-          : Object.assign(document.createElement('p'), {
-              textContent: 'Este catálogo aún no tiene productos.',
-              style: 'text-align:center;color:#94a3b8;font-style:italic;padding:40px 16px',
-            }),
-      );
-      return;
-    }
-
-    if (carpetaAbierta) {
-      const sub = subcarpetaAbierta;
-      const actual = sub ?? carpetaAbierta;
-      const volver = document.createElement('button');
-      volver.style.cssText =
-        'display:flex;align-items:center;gap:8px;width:100%;background:#fff;border:0;cursor:pointer;' +
-        'padding:14px 16px;border-radius:14px;box-shadow:0 1px 3px rgba(15,23,42,.1);margin-bottom:14px;' +
-        `font-weight:700;font-size:1rem;font-family:${FUENTE};color:#0f172a`;
-      // Dentro de una subcarpeta el título lleva el camino, y volver sube un
-      // nivel: a la carpeta, no al principio del catálogo.
-      volver.innerHTML =
-        `<span style="color:#2563eb;font-size:1.1rem">←</span>` +
-        `<span style="flex:1;text-align:left">${escaparHtml(sub ? `${carpetaAbierta.nombre} › ${sub.nombre}` : carpetaAbierta.nombre)}</span>`;
-      volver.onclick = () => {
-        if (sub) subcarpetaAbierta = null;
-        else carpetaAbierta = null;
-        pintarContenido();
-        window.scrollTo(0, 0);
-      };
-      contenido.appendChild(volver);
-
-      // Las subcarpetas van antes que los productos que la carpeta tenga sueltos.
-      const subs = sub ? [] : (carpetaAbierta.subcarpetas ?? []).filter(s => s.productos.length);
-      if (subs.length) {
-        const rejilla = document.createElement('div');
-        rejilla.style.cssText =
-          'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-bottom:14px';
-        subs.forEach(s =>
-          rejilla.appendChild(fichaDeCarpeta(s, () => { subcarpetaAbierta = s; pintarContenido(); window.scrollTo(0, 0); })),
-        );
-        contenido.appendChild(rejilla);
-      }
-      if (actual.productos.length) contenido.appendChild(rejillaDe(actual.productos, actual.nombre));
-      return;
-    }
-
-    const fichas = document.createElement('div');
-    fichas.style.cssText =
-      'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px';
-
-    cat.carpetas
-      .filter(c => productosDeCarpeta(c).length)
-      .forEach(c =>
-        fichas.appendChild(
-          fichaDeCarpeta(c, () => { carpetaAbierta = c; subcarpetaAbierta = null; pintarContenido(); window.scrollTo(0, 0); }),
-        ),
-      );
-
-    if (cat.sueltos.length) fichas.appendChild(rejillaDe(cat.sueltos));
-    contenido.appendChild(fichas);
-  }
-
-  // ── Cinta de lo que le gusta, abajo ───────────────────────────────────────
-  function pintarCinta() {
-    cinta.innerHTML = '';
-    if (!meGustan.length) {
-      cinta.style.display = 'none';
-      return;
-    }
-    cinta.style.display = 'flex';
-    cinta.style.cssText =
-      'position:fixed;left:0;right:0;bottom:76px;z-index:12;display:flex;align-items:center;gap:8px;' +
-      'background:#fff;padding:8px 12px;box-shadow:0 -4px 16px rgba(15,23,42,.14);' +
-      `font-family:${FUENTE}`;
-
-    const tiras = document.createElement('div');
-    tiras.style.cssText = 'display:flex;gap:6px;overflow-x:auto;flex:1;align-items:center';
-    meGustan.forEach(f => {
-      const t = document.createElement('button');
-      t.title = `Quitar ${f.etiqueta}`;
-      t.style.cssText =
-        'position:relative;border:0;padding:0;width:48px;height:48px;border-radius:10px;overflow:hidden;' +
-        'flex:none;cursor:pointer;background:#e2e8f0';
-      t.innerHTML =
-        `<img src="${escaparHtml(f.imagen)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">` +
-        '<span style="position:absolute;top:0;right:0;background:rgba(2,6,23,.72);color:#fff;width:17px;' +
-        'height:17px;line-height:16px;font-size:12px;border-radius:0 0 0 8px">×</span>';
-      t.onclick = () => {
-        meGustan.splice(meGustan.findIndex(x => x.imagen === f.imagen), 1);
-        pintarCinta();
-        pintarContenido();
-      };
-      tiras.appendChild(t);
-    });
-
-    const confirmar = boton(`Confirmar ${meGustan.length}`, '#e11d48', () => abrirMensaje());
-    confirmar.style.flex = 'none';
-    cinta.append(tiras, confirmar);
-  }
-
-  // ── Ventana final: las que me gustan + el mensaje ─────────────────────────
-  //
-  // El texto puede venir escrito: «Pregunta el precio» abre esta misma ventana
-  // con la pregunta puesta, para que no tenga que redactarla quien solo quiere
-  // saber cuánto vale.
-  function abrirMensaje(textoInicial = '') {
-    const fondo = document.createElement('div');
-    fondo.style.cssText =
-      'position:fixed;inset:0;z-index:20;background:rgba(15,23,42,.6);display:flex;align-items:flex-end;' +
-      `justify-content:center;font-family:${FUENTE}`;
-
-    const panel = document.createElement('div');
-    panel.style.cssText =
-      'background:#fff;color:#0f172a;width:100%;max-width:640px;max-height:88vh;' +
-      'border-radius:20px 20px 0 0;color-scheme:light;display:flex;flex-direction:column';
-
-    const cab = document.createElement('div');
-    cab.style.cssText = 'padding:20px 20px 6px';
-    cab.innerHTML =
-      '<h2 style="font-size:1.15rem;font-weight:700;margin:0 0 4px">Imágenes que me gustan</h2>' +
-      `<p style="font-size:.85rem;color:#64748b;margin:0">Cuéntale a ${escaparHtml(cat.negocio)} qué buscas y se las mandas.</p>`;
-
-    const lista = document.createElement('div');
-    lista.style.cssText = 'flex:1;overflow-y:auto;padding:12px 20px';
-
-    const nota = document.createElement('textarea');
-    nota.placeholder = 'Ej. quiero algo así pero en otro color';
-    nota.value = textoInicial;
-    nota.rows = 3;
-    nota.style.cssText =
-      'width:100%;border:1px solid #e2e8f0;border-radius:12px;padding:10px;font-size:.9rem;' +
-      `color:#0f172a;background:#fff;font-family:${FUENTE};resize:vertical;margin-bottom:10px`;
-
-    const enviar = boton('Enviar', '#2563eb', () => {
-      guardarPedidoPendiente({
-        vendedor: userId,
-        nota: nota.value.trim(),
-        productos: meGustan.map(f => ({ nombre: f.etiqueta, imagen: f.imagen })),
-      });
-      // A la app: allí se crea la cuenta si hace falta y el pedido sale solo.
-      window.location.href = `/?vendedor=${encodeURIComponent(userId)}`;
-    });
-
-    const pintarLista = () => {
-      lista.innerHTML = '';
-      if (!meGustan.length) {
-        lista.innerHTML =
-          '<p style="color:#94a3b8;font-size:.85rem;text-align:center;padding:20px 0">Ya no queda ninguna. Cierra y marca las que te gusten.</p>';
-        enviar.disabled = true;
-        enviar.style.opacity = '.5';
-        return;
-      }
-      enviar.disabled = false;
-      enviar.style.opacity = '1';
-      enviar.textContent = `Enviar ${meGustan.length} a ${cat.negocio}`;
-
-      const g = document.createElement('div');
-      g.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px';
-      meGustan.forEach(f => {
-        const c = document.createElement('div');
-        c.style.cssText = 'position:relative;border-radius:12px;overflow:hidden;background:#e2e8f0';
-        c.innerHTML =
-          `<img src="${escaparHtml(f.imagen)}" alt="" style="width:100%;height:88px;object-fit:cover;display:block">` +
-          `<span style="display:block;padding:6px 8px;font-size:.72rem;font-weight:600;line-height:1.25">${escaparHtml(f.etiqueta)}</span>`;
-        const quitar = document.createElement('button');
-        quitar.textContent = '×';
-        quitar.title = `Quitar ${f.etiqueta}`;
-        quitar.style.cssText =
-          'position:absolute;top:4px;right:4px;width:22px;height:22px;border:0;border-radius:999px;' +
-          'background:rgba(2,6,23,.72);color:#fff;font-size:14px;line-height:22px;cursor:pointer;padding:0';
-        quitar.onclick = () => {
-          meGustan.splice(meGustan.findIndex(x => x.imagen === f.imagen), 1);
-          pintarLista();
-          pintarCinta();
-          pintarContenido();
-        };
-        c.appendChild(quitar);
-        g.appendChild(c);
-      });
-      lista.appendChild(g);
-    };
-
-    const pie = document.createElement('div');
-    pie.style.cssText = 'border-top:1px solid #e2e8f0;padding:12px 20px 18px';
-    const botones = document.createElement('div');
-    botones.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
-    botones.append(boton('Seguir mirando', '#94a3b8', () => fondo.remove()), enviar);
-
-    const avisoCuenta = document.createElement('p');
-    avisoCuenta.textContent = conCuenta
-      ? 'Se lo mandamos por el chat y sigues la conversación allí.'
-      : 'Para mandárselo necesitas una cuenta: la creas en un momento y sigues la conversación por el chat.';
-    avisoCuenta.style.cssText = 'font-size:.75rem;color:#94a3b8;margin-top:10px;text-align:right';
-
-    pie.append(nota, botones, avisoCuenta);
-    pintarLista();
-    panel.append(cab, lista, pie);
-    fondo.appendChild(panel);
-    fondo.onclick = e => { if (e.target === fondo) fondo.remove(); };
-    document.body.appendChild(fondo);
-  }
-
-  // ── Barra de siempre: reenviar el catálogo ────────────────────────────────
-  barraInferior.style.cssText =
-    'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:11;display:flex;gap:8px;' +
-    'background:#fff;padding:8px;border-radius:999px;box-shadow:0 4px 16px rgba(15,23,42,.18);' +
-    `font-family:${FUENTE}`;
-
-  const estaGuardada = () => leerTiendas().some(t => t.id === userId);
-
-  const guardar = boton('', '#f59e0b', () => {
+  guardar.onclick = () => {
     const ya = estaGuardada();
     const hecho = ya
       ? quitarTienda(userId)
@@ -895,60 +633,725 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
       alert('Tu navegador no deja seguir tiendas en este teléfono. Prueba fuera del modo incógnito.');
       return;
     }
-    // Para que la tienda pueda avisarle, el servidor también tiene que saberlo.
-    // Sin sesión no hace nada: queda en el teléfono y sube al abrir Worky.
     if (ya) void dejarDeSeguirEnServidor(userId);
     else void seguirEnServidor(userId);
     pintarGuardar();
     pintarChip();
     if (!ya) invitarARegistrarse();
-  });
-
-  const pintarGuardar = () => {
-    const g = estaGuardada();
-    guardar.textContent = g ? '❤️ Siguiendo' : '🤍 Seguir tienda';
-    guardar.style.background = g ? '#0f766e' : '#f59e0b';
-    guardar.title = g ? 'Dejar de seguir esta tienda' : 'Seguir esta tienda para volver';
   };
 
-  const compartir = boton('Compartir', '#22c55e', async () => {
-    const texto = `Mira este catálogo:\n${enlace}`;
-    // El menú nativo es lo que permite mandarlo a donde sea; en escritorio no
-    // existe, y ahí WhatsApp Web es el destino más probable.
-    if (navigator.share) {
-      try {
-        await navigator.share({ text: texto, url: enlace });
-        return;
-      } catch {
-        /* si lo cancela, se cae al enlace de WhatsApp */
-      }
-    }
-    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`, '_blank');
-  });
+  accionesDerecha.append(irAlChat, compartirBtn, copiarBtn, guardar);
+  filaSuperior.append(bloqueTienda, accionesDerecha);
+  cabeceraInner.append(filaSuperior, chipTiendas);
+  cabecera.appendChild(cabeceraInner);
 
-  const copiar = boton('Copiar enlace', '#334155', async () => {
-    try {
-      await navigator.clipboard.writeText(enlace);
-      copiar.textContent = '¡Copiado!';
-      setTimeout(() => { copiar.textContent = 'Copiar enlace'; }, 2000);
-    } catch {
-      copiar.textContent = enlace;
-    }
-  });
+  // ── Buscador Instantáneo y Píldoras de Carpetas ───────────────────────────
+  const zonaFiltros = document.createElement('div');
+  zonaFiltros.className = 'wk-container';
+  zonaFiltros.style.cssText = 'padding:14px 16px 4px;display:flex;flex-direction:column;gap:10px';
 
-  barraInferior.append(guardar, compartir, copiar);
+  const buscadorWrap = document.createElement('div');
+  buscadorWrap.style.cssText = 'position:relative;display:flex;align-items:center';
+  const iconoLupa = document.createElement('span');
+  iconoLupa.style.cssText =
+    'position:absolute;left:14px;color:#94a3b8;pointer-events:none;display:flex;align-items:center';
+  iconoLupa.innerHTML =
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>';
+
+  const inputBuscar = document.createElement('input');
+  inputBuscar.type = 'search';
+  inputBuscar.placeholder = 'Buscar en esta tienda...';
+  inputBuscar.setAttribute('aria-label', 'Buscar en esta tienda');
+  inputBuscar.style.cssText =
+    `width:100%;min-height:44px;padding:10px 40px 10px 40px;border-radius:12px;border:1px solid #e2e8f0;` +
+    `background:#fff;color:#0f172a;font-size:.9rem;font-family:${FUENTE};outline:none`;
+  inputBuscar.onfocus = () => { inputBuscar.style.borderColor = '#2563eb'; };
+  inputBuscar.onblur = () => { inputBuscar.style.borderColor = '#e2e8f0'; };
+
+  const limpiarBusqueda = document.createElement('button');
+  limpiarBusqueda.type = 'button';
+  limpiarBusqueda.textContent = '×';
+  limpiarBusqueda.setAttribute('aria-label', 'Limpiar búsqueda');
+  limpiarBusqueda.style.cssText =
+    'position:absolute;right:8px;width:28px;height:28px;border:0;border-radius:999px;background:#f1f5f9;' +
+    'color:#64748b;font-size:1rem;cursor:pointer;display:none;align-items:center;justify-content:center';
+
+  inputBuscar.oninput = () => {
+    busqueda = inputBuscar.value;
+    limpiarBusqueda.style.display = busqueda.trim() ? 'inline-flex' : 'none';
+    pintarContenido();
+  };
+  limpiarBusqueda.onclick = () => {
+    inputBuscar.value = '';
+    busqueda = '';
+    limpiarBusqueda.style.display = 'none';
+    pintarContenido();
+    inputBuscar.focus();
+  };
+
+  buscadorWrap.append(iconoLupa, inputBuscar, limpiarBusqueda);
+  zonaFiltros.appendChild(buscadorWrap);
+
+  const filaChips = document.createElement('div');
+  filaChips.className = 'wk-chips';
+  const filaSubChips = document.createElement('div');
+  filaSubChips.className = 'wk-chips';
+  zonaFiltros.append(filaChips, filaSubChips);
+
+  const contenido = document.createElement('div');
+  contenido.className = 'wk-container';
+  contenido.style.cssText = 'padding:12px 16px 16px';
+
+  const cinta = document.createElement('div');
+
+  document.body.append(cabecera, zonaFiltros, contenido, cinta);
   pintarGuardar();
   pintarChip();
 
-  /** Capa oscura con una tarjeta blanca, como el panel de «me gustan». */
+  // ── Opiniones: la calificación de la tienda, a la vista ──────────────────────
+  const pintarChipOpiniones = async () => {
+    const r = await resumenDeCalificaciones(userId);
+    if (!r) return;
+    chipOpiniones.textContent = textoDeLaCabecera(r.total, r.promedio);
+    chipOpiniones.style.display = 'inline-block';
+  };
+  void pintarChipOpiniones();
+
+  // ── Detalle completo de producto (galería, descripción, YouTube y consulta) ─
+  const abrirFoto = (producto: ProductoDelCatalogo, desde: number) => {
+    let i = Math.max(0, Math.min(desde, Math.max(0, producto.fotos.length - 1)));
+
+    const fondo = document.createElement('div');
+    fondo.style.cssText =
+      'position:fixed;inset:0;z-index:35;background:rgba(15,23,42,.68);display:flex;' +
+      `align-items:flex-end;justify-content:center;padding:0;font-family:${FUENTE}`;
+
+    const modal = document.createElement('div');
+    modal.style.cssText =
+      'background:#fff;color:#0f172a;width:100%;max-width:680px;max-height:92vh;' +
+      'border-radius:18px 18px 0 0;overflow:hidden;display:flex;flex-direction:column;position:relative';
+
+    if (window.innerWidth >= 640) {
+      fondo.style.alignItems = 'center';
+      fondo.style.padding = '16px';
+      modal.style.borderRadius = '18px';
+    }
+
+    const cerrar = document.createElement('button');
+    cerrar.type = 'button';
+    cerrar.textContent = '×';
+    cerrar.setAttribute('aria-label', 'Cerrar');
+    cerrar.style.cssText =
+      'position:absolute;top:12px;right:12px;z-index:5;width:40px;height:40px;background:rgba(255,255,255,.92);' +
+      'border:1px solid #e2e8f0;border-radius:999px;color:#0f172a;font-size:1.5rem;line-height:1;cursor:pointer;' +
+      'display:flex;align-items:center;justify-content:center';
+
+    const scrollBody = document.createElement('div');
+    scrollBody.style.cssText = 'overflow-y:auto;flex:1';
+
+    const galeriaWrap = document.createElement('div');
+    galeriaWrap.style.cssText = 'position:relative;background:#f1f5f9';
+
+    const foto = document.createElement('img');
+    foto.style.cssText = 'width:100%;max-height:52vh;object-fit:contain;display:block;background:#f8fafc';
+
+    const flecha = (texto: string, lado: 'left' | 'right', alPulsar: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = texto;
+      b.setAttribute('aria-label', lado === 'left' ? 'Foto anterior' : 'Foto siguiente');
+      b.style.cssText =
+        `position:absolute;${lado}:10px;top:50%;transform:translateY(-50%);width:40px;height:40px;` +
+        'border:1px solid #e2e8f0;border-radius:999px;background:rgba(255,255,255,.9);color:#0f172a;font-size:1.4rem;' +
+        'line-height:38px;cursor:pointer;padding:0';
+      b.onclick = alPulsar;
+      return b;
+    };
+
+    const minis = document.createElement('div');
+    minis.style.cssText = 'display:flex;gap:8px;overflow-x:auto;padding:10px 16px;background:#fff;border-bottom:1px solid #f1f5f9';
+
+    const cuerpo = document.createElement('div');
+    cuerpo.style.cssText = 'padding:16px 20px 20px;display:flex;flex-direction:column;gap:10px';
+
+    const titulo = document.createElement('h2');
+    titulo.textContent = producto.nombre;
+    titulo.style.cssText = 'font-size:1.15rem;font-weight:700;letter-spacing:-0.02em;color:#0f172a;margin:0';
+
+    const precio = document.createElement('p');
+    precio.textContent = producto.precio || 'Precio a consultar';
+    precio.style.cssText = producto.precio
+      ? 'font-size:1.25rem;font-weight:700;color:#0f172a;margin:0'
+      : 'font-size:.95rem;font-weight:600;color:#2563eb;margin:0';
+
+    cuerpo.append(titulo, precio);
+
+    if (usaStock && producto.stock === 0) {
+      const ag = document.createElement('span');
+      ag.textContent = 'Agotado temporalmente';
+      ag.style.cssText =
+        'align-self:flex-start;font-size:.75rem;font-weight:600;color:#b91c1c;background:#fef2f2;' +
+        'border:1px solid #fecaca;padding:3px 9px;border-radius:999px';
+      cuerpo.appendChild(ag);
+    }
+
+    if (producto.descripcion) {
+      const desc = document.createElement('p');
+      desc.textContent = producto.descripcion;
+      desc.style.cssText = 'font-size:.9rem;color:#475569;line-height:1.5;margin:0;white-space:pre-line';
+      cuerpo.appendChild(desc);
+    }
+
+    if (producto.video) {
+      const embed = youtubeEmbedUrl(producto.video.url);
+      if (embed) {
+        const videoBox = document.createElement('div');
+        videoBox.style.cssText =
+          'position:relative;width:100%;padding-top:56.25%;border-radius:12px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;margin-top:4px';
+        const iframe = document.createElement('iframe');
+        iframe.src = embed;
+        iframe.title = `Video de ${producto.nombre}`;
+        iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+        iframe.allowFullscreen = true;
+        iframe.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0';
+        videoBox.appendChild(iframe);
+        cuerpo.appendChild(videoBox);
+      }
+      const enlace = document.createElement('a');
+      enlace.href = producto.video.url;
+      enlace.target = '_blank';
+      enlace.rel = 'noopener noreferrer';
+      enlace.textContent = `▶ Ver video en ${producto.video.plataforma}`;
+      enlace.style.cssText = 'font-size:.85rem;font-weight:600;color:#2563eb;text-decoration:none';
+      cuerpo.appendChild(enlace);
+    }
+
+    const footer = document.createElement('div');
+    footer.style.cssText = 'padding:12px 20px 16px;border-top:1px solid #e2e8f0;background:#fff;display:flex;gap:8px';
+
+    const gustar = document.createElement('button');
+    gustar.type = 'button';
+    gustar.style.cssText =
+      'flex:1;border:0;cursor:pointer;padding:12px 20px;min-height:44px;border-radius:12px;font-weight:600;' +
+      `font-size:.95rem;color:#fff;font-family:${FUENTE}`;
+
+    const mostrar = (n: number) => {
+      if (producto.fotos.length > 0) {
+        i = (n + producto.fotos.length) % producto.fotos.length;
+        const src = producto.fotos[i];
+        foto.src = src;
+        foto.alt = etiquetaDe(producto.nombre, i);
+        minis.innerHTML = '';
+        if (producto.fotos.length > 1) {
+          minis.style.display = 'flex';
+          producto.fotos.forEach((fSrc, idx) => {
+            const thumb = document.createElement('button');
+            thumb.type = 'button';
+            thumb.style.cssText =
+              `width:52px;height:52px;padding:0;border-radius:10px;overflow:hidden;cursor:pointer;flex:none;` +
+              `border:2px solid ${idx === i ? '#2563eb' : '#e2e8f0'};background:#f1f5f9`;
+            thumb.innerHTML = `<img src="${escaparHtml(fSrc)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`;
+            thumb.onclick = () => mostrar(idx);
+            minis.appendChild(thumb);
+          });
+        } else {
+          minis.style.display = 'none';
+        }
+      }
+      const srcActual = producto.fotos[i] || '';
+      const puesto = producto.fotos.length > 0 ? gusta(srcActual) : productoSeleccionado(producto);
+      gustar.textContent = puesto ? '✓ En tu consulta — quitar' : 'Me interesa / Consultar';
+      gustar.style.background = puesto ? '#0d9488' : '#2563eb';
+    };
+
+    function cerrarVisor() {
+      document.removeEventListener('keydown', porTeclado);
+      fondo.remove();
+    }
+
+    const porTeclado = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowRight' && producto.fotos.length > 1) mostrar(i + 1);
+      else if (e.key === 'ArrowLeft' && producto.fotos.length > 1) mostrar(i - 1);
+      else if (e.key === 'Escape') cerrarVisor();
+    };
+
+    gustar.onclick = () => {
+      const src = producto.fotos[i] || '';
+      if (producto.fotos.length > 0 ? gusta(src) : productoSeleccionado(producto)) {
+        const idx = producto.fotos.length > 0
+          ? meGustan.findIndex(x => x.imagen === src)
+          : meGustan.findIndex(x => x.etiqueta === producto.nombre && !x.imagen);
+        if (idx >= 0) meGustan.splice(idx, 1);
+        mostrar(i);
+        pintarCinta();
+        pintarContenido();
+        return;
+      }
+      if (meGustan.length >= MAX_ELEGIDAS) {
+        alert(`Puedes seleccionar hasta ${MAX_ELEGIDAS} productos por consulta.`);
+        return;
+      }
+      meGustan.push({ imagen: src, etiqueta: etiquetaDe(producto.nombre, i) });
+      pintarCinta();
+      pintarContenido();
+      cerrarVisor();
+    };
+
+    if (producto.fotos.length > 0) {
+      galeriaWrap.appendChild(foto);
+      if (producto.fotos.length > 1) {
+        galeriaWrap.append(
+          flecha('‹', 'left', () => mostrar(i - 1)),
+          flecha('›', 'right', () => mostrar(i + 1)),
+        );
+      }
+      scrollBody.append(galeriaWrap, minis);
+    }
+    scrollBody.appendChild(cuerpo);
+    footer.appendChild(gustar);
+    modal.append(cerrar, scrollBody, footer);
+    fondo.appendChild(modal);
+    mostrar(i);
+    cerrar.onclick = cerrarVisor;
+    fondo.onclick = e => { if (e.target === fondo) cerrarVisor(); };
+    document.addEventListener('keydown', porTeclado);
+    document.body.appendChild(fondo);
+  };
+
+  function preguntarPrecio(p: ProductoDelCatalogo) {
+    if (!productoSeleccionado(p)) {
+      if (meGustan.length >= MAX_ELEGIDAS) {
+        alert(`Puedes seleccionar hasta ${MAX_ELEGIDAS} productos por consulta.`);
+      } else {
+        meGustan.push({ imagen: p.fotos[0] || '', etiqueta: etiquetaDe(p.nombre, 0) });
+        pintarCinta();
+        pintarContenido();
+      }
+    }
+    abrirMensaje(`Hola, ¿cuánto vale ${p.nombre}?`);
+  }
+
+  // ── Tarjeta de producto nivel e-commerce + selección en 1 toque ───────────
+  const tarjeta = (p: ProductoDelCatalogo, nombreCarpeta?: string): HTMLElement => {
+    const art = document.createElement('article');
+    art.className = 'wk-card';
+    art.style.cursor = 'pointer';
+
+    const media = document.createElement('div');
+    media.style.cssText =
+      'position:relative;width:100%;aspect-ratio:4/5;background:#f1f5f9;overflow:hidden;border-radius:12px 12px 0 0';
+
+    if (p.fotos.length > 0) {
+      media.innerHTML =
+        `<img src="${escaparHtml(p.fotos[0])}" alt="${escaparHtml(p.nombre)}" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">`;
+    } else {
+      const sin = document.createElement('div');
+      sin.textContent = 'Sin foto';
+      sin.style.cssText =
+        'width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:.82rem';
+      media.appendChild(sin);
+    }
+
+    // Badges minimalistas en esquina superior si hay múltiples fotos o video
+    if (p.fotos.length > 1 || p.video) {
+      const topBadges = document.createElement('div');
+      topBadges.style.cssText = 'position:absolute;top:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap;pointer-events:none';
+      if (p.fotos.length > 1) {
+        const bFotos = document.createElement('span');
+        bFotos.textContent = `1/${p.fotos.length}`;
+        bFotos.style.cssText =
+          'background:rgba(15,23,42,.68);backdrop-filter:blur(4px);color:#fff;font-size:11px;' +
+          'font-weight:600;padding:3px 7px;border-radius:999px;line-height:1.2';
+        topBadges.appendChild(bFotos);
+      }
+      if (p.video) {
+        const bVideo = document.createElement('span');
+        bVideo.textContent = '▶ Video';
+        bVideo.style.cssText =
+          'background:rgba(15,23,42,.68);backdrop-filter:blur(4px);color:#fff;font-size:11px;' +
+          'font-weight:600;padding:3px 7px;border-radius:999px;line-height:1.2';
+        topBadges.appendChild(bVideo);
+      }
+      media.appendChild(topBadges);
+    }
+
+    // Botón rápido + / ✓ en esquina inferior derecha para seleccionar en 1 toque
+    const seleccionado = productoSeleccionado(p);
+    const btnQuick = document.createElement('button');
+    btnQuick.type = 'button';
+    btnQuick.setAttribute('aria-label', seleccionado ? `Quitar ${p.nombre} de la consulta` : `Agregar ${p.nombre} a la consulta`);
+    btnQuick.title = seleccionado ? 'Quitar de la consulta' : 'Agregar a la consulta';
+    btnQuick.textContent = seleccionado ? '✓' : '+';
+    btnQuick.style.cssText =
+      'position:absolute;bottom:8px;right:8px;width:40px;height:40px;border-radius:9999px;cursor:pointer;' +
+      'font-size:1.15rem;font-weight:700;display:flex;align-items:center;justify-content:center;' +
+      `font-family:${FUENTE};transition:transform .12s,background .15s;` +
+      (seleccionado
+        ? 'background:#2563eb;color:#fff;border:1px solid #2563eb;box-shadow:0 4px 12px rgba(37,99,235,.35)'
+        : 'background:rgba(255,255,255,.95);color:#0f172a;border:1px solid #e2e8f0;box-shadow:0 2px 8px rgba(15,23,42,.15)');
+    btnQuick.onclick = (e) => {
+      e.stopPropagation();
+      toggleProductoRapido(p);
+    };
+    media.appendChild(btnQuick);
+
+    art.appendChild(media);
+
+    const cuerpo = document.createElement('div');
+    cuerpo.style.cssText = 'padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px;flex:1';
+
+    const repiteCarpeta =
+      !!nombreCarpeta && !!p.descripcion && sinAdornos(p.nombre) === sinAdornos(nombreCarpeta);
+
+    const tituloTexto = repiteCarpeta && p.descripcion ? p.descripcion : p.nombre;
+    const titulo = document.createElement('h3');
+    titulo.className = 'wk-clamp-2';
+    titulo.textContent = tituloTexto;
+    titulo.style.cssText =
+      'font-size:.875rem;font-weight:500;color:#334155;margin:0;line-height:1.35';
+    cuerpo.appendChild(titulo);
+
+    if (p.precio) {
+      const precio = document.createElement('p');
+      precio.textContent = p.precio;
+      precio.style.cssText = 'font-size:1rem;font-weight:700;color:#0f172a;margin:auto 0 0;padding-top:4px';
+      cuerpo.appendChild(precio);
+    } else {
+      const preguntar = document.createElement('button');
+      preguntar.type = 'button';
+      preguntar.textContent = 'Consultar precio';
+      preguntar.style.cssText =
+        `margin-top:auto;padding:6px 0 0;border:0;background:none;text-align:left;cursor:pointer;` +
+        `font-size:.84rem;font-weight:600;color:#2563eb;font-family:${FUENTE}`;
+      preguntar.onclick = (e) => {
+        e.stopPropagation();
+        preguntarPrecio(p);
+      };
+      cuerpo.appendChild(preguntar);
+    }
+
+    if (usaStock && p.stock === 0) {
+      const agotado = document.createElement('span');
+      agotado.textContent = 'Agotado';
+      agotado.style.cssText =
+        'align-self:flex-start;margin-top:4px;font-size:.7rem;font-weight:600;color:#b91c1c;' +
+        'background:#fef2f2;border:1px solid #fecaca;padding:2px 7px;border-radius:6px';
+      cuerpo.appendChild(agotado);
+    }
+
+    art.appendChild(cuerpo);
+    art.onclick = () => abrirFoto(p, 0);
+    return art;
+  };
+
+  // ── Renderizado de píldoras de carpetas y grid filtrado ───────────────────
+  const productosDeCarpeta = (c: CarpetaDelCatalogo): ProductoDelCatalogo[] => [
+    ...c.productos,
+    ...(c.subcarpetas ?? []).flatMap(s => s.productos),
+  ];
+
+  const carpetasConItems = cat.carpetas.filter(c => productosDeCarpeta(c).length > 0);
+  const mostrarChipsCarpetas = carpetasConItems.length > 0;
+
+  function pintarChips() {
+    filaChips.innerHTML = '';
+    filaSubChips.innerHTML = '';
+    if (!mostrarChipsCarpetas) {
+      filaChips.style.display = 'none';
+      filaSubChips.style.display = 'none';
+      return;
+    }
+    filaChips.style.display = 'flex';
+
+    const crearChip = (texto: string, activo: boolean, alPulsar: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = texto;
+      b.style.cssText =
+        `flex:none;height:36px;padding:0 14px;border-radius:9999px;font-family:${FUENTE};` +
+        'font-size:.82rem;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s,border-color .15s;' +
+        (activo
+          ? 'background:#0f172a;color:#fff;border:1px solid #0f172a'
+          : 'background:#fff;color:#475569;border:1px solid #e2e8f0');
+      b.onclick = alPulsar;
+      return b;
+    };
+
+    filaChips.appendChild(
+      crearChip('Todos', carpetaFiltro === null, () => {
+        carpetaFiltro = null;
+        subcarpetaFiltro = null;
+        pintarContenido();
+      }),
+    );
+
+    const nombresVistos = new Set<string>();
+    carpetasConItems.forEach(c => {
+      if (nombresVistos.has(c.nombre)) return;
+      nombresVistos.add(c.nombre);
+      filaChips.appendChild(
+        crearChip(c.nombre, carpetaFiltro === c.nombre, () => {
+          carpetaFiltro = c.nombre;
+          subcarpetaFiltro = null;
+          pintarContenido();
+        }),
+      );
+    });
+
+    if (cat.sueltos.length > 0) {
+      filaChips.appendChild(
+        crearChip('Otros', carpetaFiltro === '__sueltos__', () => {
+          carpetaFiltro = '__sueltos__';
+          subcarpetaFiltro = null;
+          pintarContenido();
+        }),
+      );
+    }
+
+    const carpetaActiva = carpetaFiltro && carpetaFiltro !== '__sueltos__'
+      ? carpetasConItems.find(c => c.nombre === carpetaFiltro)
+      : null;
+    const subs = (carpetaActiva?.subcarpetas ?? []).filter(s => s.productos.length > 0);
+    if (subs.length > 0) {
+      filaSubChips.style.display = 'flex';
+      filaSubChips.appendChild(
+        crearChip(`Todo en ${carpetaActiva!.nombre}`, subcarpetaFiltro === null, () => {
+          subcarpetaFiltro = null;
+          pintarContenido();
+        }),
+      );
+      subs.forEach(s => {
+        filaSubChips.appendChild(
+          crearChip(s.nombre, subcarpetaFiltro === s.nombre, () => {
+            subcarpetaFiltro = s.nombre;
+            pintarContenido();
+          }),
+        );
+      });
+    } else {
+      filaSubChips.style.display = 'none';
+    }
+  }
+
+  function pintarContenido() {
+    pintarChips();
+    contenido.innerHTML = '';
+
+    let items: Array<{ p: ProductoDelCatalogo; carpeta?: string }> = [];
+    if (carpetaFiltro === null) {
+      items = [
+        ...carpetasConItems.flatMap(c => [
+          ...c.productos.map(p => ({ p, carpeta: c.nombre })),
+          ...(c.subcarpetas ?? []).flatMap(s => s.productos.map(p => ({ p, carpeta: s.nombre }))),
+        ]),
+        ...cat.sueltos.map(p => ({ p })),
+      ];
+    } else if (carpetaFiltro === '__sueltos__') {
+      items = cat.sueltos.map(p => ({ p }));
+    } else {
+      const c = carpetasConItems.find(x => x.nombre === carpetaFiltro);
+      if (c) {
+        if (subcarpetaFiltro) {
+          const s = (c.subcarpetas ?? []).find(x => x.nombre === subcarpetaFiltro);
+          if (s) items = s.productos.map(p => ({ p, carpeta: s.nombre }));
+        } else {
+          items = [
+            ...c.productos.map(p => ({ p, carpeta: c.nombre })),
+            ...(c.subcarpetas ?? []).flatMap(s => s.productos.map(p => ({ p, carpeta: s.nombre }))),
+          ];
+        }
+      }
+    }
+
+    const q = sinAdornos(busqueda);
+    if (q) {
+      items = items.filter(({ p }) =>
+        sinAdornos(p.nombre).includes(q) || (p.descripcion ? sinAdornos(p.descripcion).includes(q) : false),
+      );
+    }
+
+    if (!items.length) {
+      const vacio = document.createElement('p');
+      vacio.textContent = q
+        ? `No encontramos productos para "${busqueda.trim()}".`
+        : 'Este catálogo aún no tiene productos.';
+      vacio.style.cssText = 'text-align:center;color:#64748b;padding:48px 16px;font-size:.9rem';
+      contenido.appendChild(vacio);
+      return;
+    }
+
+    const g = document.createElement('div');
+    g.className = 'wk-grid';
+    items.forEach(({ p, carpeta }) => g.appendChild(tarjeta(p, carpeta)));
+    contenido.appendChild(g);
+  }
+
+  // ── Barra Flotante de Consulta estilo App de Delivery ──────────────────────
+  function pintarCinta() {
+    cinta.innerHTML = '';
+    if (!meGustan.length) {
+      cinta.style.display = 'none';
+      return;
+    }
+    cinta.style.display = 'flex';
+    cinta.style.cssText =
+      'position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:25;' +
+      'width:calc(100% - 24px);max-width:512px;display:flex;align-items:center;gap:12px;' +
+      'background:#0f172a;color:#fff;border-radius:16px;padding:10px 12px;' +
+      `box-shadow:0 20px 25px -5px rgba(15,23,42,.32),0 8px 10px -6px rgba(15,23,42,.2);font-family:${FUENTE}`;
+
+    const pila = document.createElement('div');
+    pila.style.cssText = 'display:flex;align-items:center;cursor:pointer;flex:1;min-width:0;gap:10px';
+    pila.onclick = () => abrirMensaje();
+
+    const thumbs = document.createElement('div');
+    thumbs.style.cssText = 'display:flex;align-items:center;flex:none';
+    meGustan.slice(0, 3).forEach((f, idx) => {
+      const box = document.createElement('div');
+      box.style.cssText =
+        `width:38px;height:38px;border-radius:10px;overflow:hidden;border:2px solid #0f172a;` +
+        `background:#334155;flex:none;margin-left:${idx === 0 ? '0' : '-10px'};position:relative;z-index:${3 - idx}`;
+      box.innerHTML = f.imagen
+        ? `<img src="${escaparHtml(f.imagen)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
+        : '<span style="display:flex;width:100%;height:100%;align-items:center;justify-content:center;font-size:.7rem;color:#cbd5e1">★</span>';
+      thumbs.appendChild(box);
+    });
+    if (meGustan.length > 3) {
+      const extra = document.createElement('div');
+      extra.textContent = `+${meGustan.length - 3}`;
+      extra.style.cssText =
+        'width:34px;height:34px;border-radius:10px;border:2px solid #0f172a;background:#1e293b;' +
+        'color:#fff;font-size:.72rem;font-weight:700;display:flex;align-items:center;justify-content:center;margin-left:-8px';
+      thumbs.appendChild(extra);
+    }
+
+    const info = document.createElement('div');
+    info.style.cssText = 'min-width:0';
+    info.innerHTML =
+      `<div style="font-size:.82rem;font-weight:700;color:#fff;line-height:1.2">${meGustan.length} ${meGustan.length === 1 ? 'producto' : 'productos'}</div>` +
+      '<div style="font-size:.72rem;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Toca para revisar o quitar</div>';
+
+    pila.append(thumbs, info);
+
+    const confirmar = boton(`Consultar seleccionados (${meGustan.length}) →`, '#2563eb', () => abrirMensaje());
+    confirmar.className = 'wk-btn-primary';
+    confirmar.style.cssText += ';flex:none;padding:10px 14px;font-size:.82rem;white-space:nowrap';
+    cinta.append(pila, confirmar);
+  }
+
+  // ── Ventana de confirmación de consulta ───────────────────────────────────
+  function abrirMensaje(textoInicial = '') {
+    const fondo = document.createElement('div');
+    fondo.style.cssText =
+      'position:fixed;inset:0;z-index:30;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;' +
+      `justify-content:center;font-family:${FUENTE}`;
+
+    const panel = document.createElement('div');
+    panel.style.cssText =
+      'background:#fff;color:#0f172a;width:100%;max-width:600px;max-height:88vh;' +
+      'border-radius:16px 16px 0 0;border:1px solid #e2e8f0;color-scheme:light;display:flex;flex-direction:column';
+
+    const cab = document.createElement('div');
+    cab.style.cssText = 'padding:20px 20px 8px;border-bottom:1px solid #f1f5f9';
+    cab.innerHTML =
+      `<h2 style="font-size:1.1rem;font-weight:700;letter-spacing:-0.02em;margin:0 0 4px">Tu consulta para ${escaparHtml(cat.negocio)}</h2>` +
+      '<p style="font-size:.85rem;color:#64748b;margin:0">Agrega un comentario si necesitas tallas, colores o disponibilidad.</p>';
+
+    const lista = document.createElement('div');
+    lista.style.cssText = 'flex:1;overflow-y:auto;padding:12px 20px';
+
+    const nota = document.createElement('textarea');
+    nota.placeholder = 'Ej. ¿Tienes disponibilidad o en otro color?';
+    nota.value = textoInicial;
+    nota.rows = 3;
+    nota.style.cssText =
+      'width:100%;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;font-size:.9rem;' +
+      `color:#0f172a;background:#f8fafc;font-family:${FUENTE};resize:vertical;margin-bottom:10px;outline:none`;
+
+    const enviar = boton(`Enviar consulta (${meGustan.length})`, '#2563eb', () => {
+      guardarPedidoPendiente({
+        vendedor: userId,
+        nota: nota.value.trim(),
+        productos: meGustan.map(f => ({ nombre: f.etiqueta, ...(f.imagen ? { imagen: f.imagen } : {}) })),
+      });
+      window.location.href = `/?vendedor=${encodeURIComponent(userId)}`;
+    });
+    enviar.className = 'wk-btn-primary';
+
+    const pintarLista = () => {
+      lista.innerHTML = '';
+      if (!meGustan.length) {
+        lista.innerHTML =
+          '<p style="color:#64748b;font-size:.85rem;text-align:center;padding:20px 0">No hay productos seleccionados. Cierra y toca + en algún producto.</p>';
+        enviar.disabled = true;
+        enviar.style.opacity = '.5';
+        return;
+      }
+      enviar.disabled = false;
+      enviar.style.opacity = '1';
+      enviar.textContent = `Enviar consulta (${meGustan.length})`;
+
+      const g = document.createElement('div');
+      g.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px';
+      meGustan.forEach((f, idx) => {
+        const c = document.createElement('div');
+        c.style.cssText = 'position:relative;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden;background:#f8fafc';
+        c.innerHTML =
+          (f.imagen
+            ? `<img src="${escaparHtml(f.imagen)}" alt="" style="width:100%;height:88px;object-fit:cover;display:block">`
+            : '<div style="width:100%;height:88px;background:#e2e8f0;display:flex;align-items:center;justify-content:center;color:#64748b;font-size:.75rem">Sin foto</div>') +
+          `<span style="display:block;padding:6px 8px;font-size:.72rem;font-weight:600;color:#0f172a;line-height:1.25">${escaparHtml(f.etiqueta)}</span>`;
+        const quitar = document.createElement('button');
+        quitar.type = 'button';
+        quitar.textContent = '×';
+        quitar.title = `Quitar ${f.etiqueta}`;
+        quitar.style.cssText =
+          'position:absolute;top:4px;right:4px;width:24px;height:24px;border:0;border-radius:999px;' +
+          'background:rgba(15,23,42,.75);color:#fff;font-size:14px;line-height:24px;cursor:pointer;padding:0';
+        quitar.onclick = () => {
+          meGustan.splice(idx, 1);
+          pintarLista();
+          pintarCinta();
+          pintarContenido();
+        };
+        c.appendChild(quitar);
+        g.appendChild(c);
+      });
+      lista.appendChild(g);
+    };
+
+    const pie = document.createElement('div');
+    pie.style.cssText = 'border-top:1px solid #e2e8f0;padding:12px 20px 18px';
+    const botones = document.createElement('div');
+    botones.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+    const btnSeguir = boton('Seguir mirando', '#f1f5f9', () => fondo.remove(), '#334155');
+    btnSeguir.className = 'wk-btn-neutral';
+    botones.append(btnSeguir, enviar);
+
+    const avisoCuenta = document.createElement('p');
+    avisoCuenta.textContent = conCuenta
+      ? 'Se enviará por el chat para que continúes la conversación allí.'
+      : 'Solo te pediremos tu nombre para abrir el chat con la tienda.';
+    avisoCuenta.style.cssText = 'font-size:.75rem;color:#64748b;margin:10px 0 0;text-align:right';
+
+    pie.append(nota, botones, avisoCuenta);
+    pintarLista();
+    panel.append(cab, lista, pie);
+    fondo.appendChild(panel);
+    fondo.onclick = e => { if (e.target === fondo) fondo.remove(); };
+    document.body.appendChild(fondo);
+  }
+
+  /** Capa oscura con una tarjeta blanca, como el panel de consulta. */
   function capaConPanel(): { fondo: HTMLDivElement; panel: HTMLDivElement } {
     const fondo = document.createElement('div');
     fondo.style.cssText =
-      'position:fixed;inset:0;z-index:40;background:rgba(2,6,23,.55);display:flex;' +
+      'position:fixed;inset:0;z-index:40;background:rgba(15,23,42,.55);display:flex;' +
       'align-items:flex-end;justify-content:center;padding:0';
     const panel = document.createElement('div');
     panel.style.cssText =
-      `background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:20px 18px 24px;` +
+      `background:#fff;width:100%;max-width:520px;border-radius:16px 16px 0 0;border:1px solid #e2e8f0;padding:20px 18px 24px;` +
       `font-family:${FUENTE};max-height:80vh;overflow-y:auto`;
     fondo.appendChild(panel);
     fondo.onclick = e => { if (e.target === fondo) fondo.remove(); };
@@ -958,40 +1361,30 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
 
   /**
    * Al seguir una tienda por primera vez, ofrecerle cuenta.
-   *
-   * La tienda ya quedó seguida: esto no es un peaje, es avisarle de que se
-   * sigue solo en este teléfono y que con una cuenta no la pierde. Por eso
-   * «Ahora no» es una salida de verdad y no hay nada bloqueado detrás.
    */
   function invitarARegistrarse(): void {
     if (conCuenta) return;
     const { fondo, panel } = capaConPanel();
     panel.innerHTML =
-      `<p style="font-weight:800;font-size:1.05rem;margin:0 0 6px">Ahora sigues a ${escaparHtml(cat.negocio)}</p>` +
-      '<p style="color:#475569;font-size:.9rem;margin:0 0 4px">La sigues <b>solo en este teléfono</b>.' +
+      `<p style="font-weight:700;font-size:1.05rem;color:#0f172a;margin:0 0 6px">Ahora sigues a ${escaparHtml(cat.negocio)}</p>` +
+      '<p style="color:#475569;font-size:.88rem;margin:0 0 4px">La sigues <b>solo en este teléfono</b>.' +
       ' Si lo cambias o borras los datos del navegador, dejas de verla.</p>' +
-      '<p style="color:#475569;font-size:.9rem;margin:0 0 16px">Con una cuenta de Worky la tienes' +
+      '<p style="color:#475569;font-size:.88rem;margin:0 0 16px">Con una cuenta de Worky la tienes' +
       ' siempre a mano y puedes escribirle por el chat. ¿Ya tienes una? Entra con ella y esta tienda' +
       ' pasa a tu cuenta.</p>';
 
     const acciones = document.createElement('div');
     acciones.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap';
-    const ahoraNo = boton('Ahora no', '#94a3b8', () => fondo.remove());
-    // Con `registro=1` la app abre el formulario de correo, celular y nombre.
-    // El atajo del alias no sirve aquí: lo que se le ofrece es precisamente
-    // una cuenta que no se pierda al cambiar de teléfono, y un alias sin
-    // correo no se puede recuperar.
+    const ahoraNo = boton('Ahora no', '#f1f5f9', () => fondo.remove(), '#334155');
+    ahoraNo.className = 'wk-btn-neutral';
     const crearCuenta = boton('Crear mi cuenta', '#2563eb', () => {
       window.location.href = `/?vendedor=${encodeURIComponent(userId)}&registro=1`;
     });
-    // Quien ya tiene cuenta pero este navegador no la recuerda —en el iPhone, el
-    // navegador de la cámara no es el mismo donde entró, y Safari además borra lo
-    // guardado de las páginas que no abre en unos días— necesita una puerta que
-    // no sea «crear otra». Al entrar, lo que ya seguía en este teléfono pasa a su
-    // cuenta.
-    const yaTengoCuenta = boton('Ya tengo cuenta', '#0f766e', () => {
+    crearCuenta.className = 'wk-btn-primary';
+    const yaTengoCuenta = boton('Ya tengo cuenta', '#f1f5f9', () => {
       window.location.href = `/?vendedor=${encodeURIComponent(userId)}&entrar=1`;
-    });
+    }, '#0f172a');
+    yaTengoCuenta.className = 'wk-btn-neutral';
     acciones.append(ahoraNo, yaTengoCuenta, crearCuenta);
     panel.appendChild(acciones);
   }
@@ -1001,10 +1394,10 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
     const { fondo, panel } = capaConPanel();
     const cab = document.createElement('p');
     cab.textContent = 'Tiendas que sigo';
-    cab.style.cssText = 'font-weight:800;font-size:1.05rem;margin:0 0 4px';
+    cab.style.cssText = 'font-weight:700;font-size:1.05rem;color:#0f172a;margin:0 0 4px';
     const nota = document.createElement('p');
     nota.textContent = 'Las sigues desde este teléfono.';
-    nota.style.cssText = 'color:#94a3b8;font-size:.78rem;margin:0 0 14px';
+    nota.style.cssText = 'color:#64748b;font-size:.78rem;margin:0 0 14px';
     const lista = document.createElement('div');
     lista.style.cssText = 'display:flex;flex-direction:column;gap:8px';
 
@@ -1012,32 +1405,31 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
       const tiendas = leerTiendas();
       lista.innerHTML = '';
       if (!tiendas.length) {
-        lista.innerHTML = '<p style="color:#94a3b8;font-style:italic;text-align:center;padding:20px 0">' +
+        lista.innerHTML = '<p style="color:#64748b;font-style:italic;text-align:center;padding:20px 0">' +
           'Todavía no sigues ninguna tienda.</p>';
         return;
       }
       for (const t of tiendas) {
         const fila = document.createElement('div');
         fila.style.cssText =
-          'display:flex;align-items:center;gap:10px;border:1px solid #e2e8f0;border-radius:14px;padding:10px';
+          'display:flex;align-items:center;gap:10px;border:1px solid #e2e8f0;border-radius:12px;padding:10px';
         fila.innerHTML =
           (t.logo
             ? `<img src="${escaparHtml(t.logo)}" alt="" style="width:40px;height:40px;border-radius:10px;object-fit:cover;flex:0 0 auto">`
-            : '<div style="width:40px;height:40px;border-radius:10px;background:#e2e8f0;flex:0 0 auto"></div>') +
+            : '<div style="width:40px;height:40px;border-radius:10px;background:#f1f5f9;flex:0 0 auto"></div>') +
           `<div style="flex:1;min-width:0">
-             <div style="font-weight:700;font-size:.9rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escaparHtml(t.negocio)}</div>
+             <div style="font-weight:600;font-size:.9rem;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escaparHtml(t.negocio)}</div>
              <div style="color:#64748b;font-size:.75rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escaparHtml([t.ubicacion, t.ciudad].filter(Boolean).join(' · '))}</div>
            </div>`;
         const abrir = boton('Abrir', '#2563eb', () => { window.location.href = t.enlace; });
-        abrir.style.padding = '7px 14px';
-        const quitar = boton('Dejar de seguir', '#e2e8f0', () => {
+        abrir.className = 'wk-btn-primary';
+        const quitar = boton('Dejar de seguir', '#f1f5f9', () => {
           quitarTienda(t.id);
           pintar();
           pintarGuardar();
           pintarChip();
-        });
-        quitar.style.padding = '7px 12px';
-        quitar.style.color = '#475569';
+        }, '#475569');
+        quitar.className = 'wk-btn-neutral';
         fila.append(abrir, quitar);
         lista.appendChild(fila);
       }
@@ -1152,7 +1544,7 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
       const mensaje = document.createElement('p');
       mensaje.style.cssText = 'margin:8px 0 0;font-size:.85rem;min-height:1em';
 
-      const publicar = boton(mia ? 'Guardar mi calificación' : 'Publicar mi calificación', '#16a34a', async () => {
+      const publicar = boton(mia ? 'Guardar mi calificación' : 'Publicar mi calificación', '#2563eb', async () => {
         if (elegidas < 1) {
           mensaje.textContent = 'Toca las estrellas para elegir de 1 a 5.';
           mensaje.style.color = '#b91c1c';
@@ -1239,7 +1631,8 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
       panel.appendChild(solo);
     }
 
-    const cerrar = boton('Cerrar', '#94a3b8', () => fondo.remove());
+    const cerrar = boton('Cerrar', '#f1f5f9', () => fondo.remove(), '#334155');
+    cerrar.className = 'wk-btn-neutral';
     cerrar.style.cssText += ';display:block;margin:16px auto 0';
     panel.appendChild(cerrar);
   }

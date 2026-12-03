@@ -28,13 +28,13 @@ interface Props {
   };
 }
 
-const CAMPO = 'w-full bg-white p-3 text-base rounded-lg border border-slate-300 focus:border-purple-500 focus:ring-2 focus:ring-purple-100 outline-none';
+const CAMPO = 'w-full bg-white p-3 min-h-[44px] text-base rounded-xl border border-slate-200 focus:border-[#2563EB] focus:ring-2 focus:ring-blue-100 outline-none';
 
 export const FormularioCarpeta: React.FC<Props> = ({
   titulo, nombre, onNombre, onGuardar, onCancelar, textoGuardar, portada, onPortada, onQuitarPortada, mover,
 }) => (
-  <div className="mb-5 p-4 bg-purple-50/60 rounded-xl border border-purple-200">
-    <h4 className="font-bold text-slate-800 text-base mb-3">{titulo}</h4>
+  <div className="mb-5 p-4 bg-[#F8FAFC] rounded-xl border border-slate-200">
+    <h4 className="font-bold text-slate-900 text-base tracking-tight mb-3">{titulo}</h4>
 
     <input
       type="text"
@@ -51,15 +51,15 @@ export const FormularioCarpeta: React.FC<Props> = ({
       <input type="file" accept="image/*" onChange={onPortada} className="hidden" id="portada-de-carpeta" />
       <label
         htmlFor="portada-de-carpeta"
-        className="cursor-pointer text-sm font-semibold text-purple-700 bg-white border border-purple-200 rounded-lg px-3 py-2 hover:bg-purple-50"
+        className="cursor-pointer inline-flex items-center min-h-[44px] text-sm font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl px-3.5 py-2 hover:bg-slate-100 transition"
       >
-        <i className="fa-solid fa-image mr-2"></i>
+        <i className="fa-solid fa-image mr-2 text-[#2563EB]"></i>
         {portada ? 'Cambiar la foto' : 'Añadir una foto (opcional)'}
       </label>
       {portada && (
         <span className="flex items-center gap-2">
-          <img src={portada} alt="Foto de la carpeta" className="w-14 h-14 object-cover rounded-lg border-2 border-purple-300" />
-          <button type="button" onClick={onQuitarPortada} className="text-sm font-semibold text-rose-600 underline">
+          <img src={portada} alt="Foto de la carpeta" className="w-14 h-14 object-cover rounded-xl border border-slate-200" />
+          <button type="button" onClick={onQuitarPortada} className="text-sm font-semibold text-rose-600 underline min-h-[44px] px-2">
             Quitar
           </button>
         </span>
@@ -83,7 +83,7 @@ export const FormularioCarpeta: React.FC<Props> = ({
         type="button"
         onClick={onGuardar}
         disabled={!nombre.trim()}
-        className="flex-1 bg-purple-600 text-white py-3 rounded-lg text-base font-bold hover:bg-purple-700 transition disabled:opacity-40 disabled:cursor-not-allowed"
+        className="flex-1 min-h-[44px] bg-[#2563EB] text-white py-3 rounded-xl text-base font-semibold hover:bg-[#1D4ED8] transition disabled:opacity-40 disabled:cursor-not-allowed"
       >
         <i className="fa-solid fa-check mr-2"></i>
         {textoGuardar}
@@ -91,7 +91,7 @@ export const FormularioCarpeta: React.FC<Props> = ({
       <button
         type="button"
         onClick={onCancelar}
-        className="px-5 py-3 rounded-lg text-base font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50"
+        className="min-h-[44px] px-5 py-3 rounded-xl text-base font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
       >
         Cancelar
       </button>

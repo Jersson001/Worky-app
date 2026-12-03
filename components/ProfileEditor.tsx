@@ -154,19 +154,19 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col animate-scale-in">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col animate-scale-in">
         {/* Header */}
-        <div className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white p-6">
+        <div className="bg-[#2563EB] text-white p-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
               <button
                 onClick={onClose}
-                className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center hover:bg-white/30 transition"
+                className="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center hover:bg-white/25 transition"
               >
                 <i className="fa-solid fa-arrow-left"></i>
               </button>
               <div>
-                <h2 className="text-2xl font-bold">Editar Perfil</h2>
+                <h2 className="text-2xl font-bold tracking-tight">Editar Perfil</h2>
                 <p className="text-white/80 text-sm">Actualiza tu información personal y de negocio</p>
               </div>
             </div>
@@ -253,18 +253,18 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
           {/* Foto de perfil */}
           <div className="flex flex-col items-center">
             <div className="relative">
-              <div className="w-32 h-32 rounded-full bg-gradient-to-br from-indigo-100 to-purple-100 border-4 border-white shadow-xl overflow-hidden">
+              <div className="w-32 h-32 rounded-full bg-slate-100 border-4 border-white shadow-sm overflow-hidden">
                 {profilePhoto ? (
                   <img src={profilePhoto} alt="Perfil" className="w-full h-full object-cover" />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center text-indigo-400">
+                  <div className="w-full h-full flex items-center justify-center text-[#2563EB]">
                     <i className="fa-solid fa-user text-5xl"></i>
                   </div>
                 )}
               </div>
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="absolute bottom-0 right-0 w-10 h-10 bg-indigo-600 text-white rounded-full shadow-lg flex items-center justify-center hover:bg-indigo-700 transition"
+                className="absolute bottom-0 right-0 w-11 h-11 bg-[#2563EB] text-white rounded-full shadow-sm flex items-center justify-center hover:bg-[#1D4ED8] transition"
               >
                 <i className="fa-solid fa-camera"></i>
               </button>
@@ -589,7 +589,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({
           <button
             onClick={handleSave}
             disabled={saving}
-            className="flex-1 py-3 px-4 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl font-bold hover:from-indigo-700 hover:to-purple-700 transition disabled:opacity-50 flex items-center justify-center gap-2"
+            className="flex-1 min-h-[44px] py-3 px-4 bg-[#2563EB] text-white rounded-xl font-semibold hover:bg-[#1D4ED8] transition disabled:opacity-50 flex items-center justify-center gap-2"
           >
             {saving ? (
               <>

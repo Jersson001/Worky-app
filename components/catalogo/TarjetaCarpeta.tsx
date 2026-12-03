@@ -28,7 +28,7 @@ export const TarjetaCarpeta: React.FC<Props> = ({ nombre, portada, fotos, icono 
   <button
     type="button"
     onClick={onAbrir}
-    className="text-left bg-white rounded-xl border-2 border-slate-200 overflow-hidden hover:shadow-lg hover:border-purple-300 active:scale-[0.98] transition focus:outline-none focus:ring-4 focus:ring-purple-200"
+    className="text-left bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-blue-300 active:scale-[0.98] transition focus:outline-none focus:ring-2 focus:ring-blue-200"
   >
     <div className="aspect-square bg-slate-100 overflow-hidden">
       {portada ? (

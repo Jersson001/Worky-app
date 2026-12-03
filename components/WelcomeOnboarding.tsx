@@ -116,44 +116,39 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({ onComplete
   const canComplete = businessName.trim() && ownerName.trim() && city.trim() && country.trim() && phone.trim() && businessType.trim();
 
   return (
-    <div className="flex h-screen w-screen bg-gradient-to-br from-indigo-900 via-purple-900 to-slate-900 font-sans overflow-hidden">
-      {/* Fondo animado */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -left-40 w-80 h-80 bg-purple-500/20 rounded-full blur-3xl animate-pulse"></div>
-        <div className="absolute -bottom-40 -right-40 w-80 h-80 bg-indigo-500/20 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }}></div>
-      </div>
+    <div className="flex h-screen w-screen bg-[#F8FAFC] font-sans overflow-hidden">
+      {/* Fondo sutil */}
+      <div className="absolute inset-0 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:28px_28px] opacity-40 pointer-events-none"></div>
 
       {/* Contenido */}
-      <div className="relative z-10 w-full flex items-center justify-center p-8">
+      <div className="relative z-10 w-full flex items-center justify-center p-6 sm:p-8">
         <div className="w-full max-w-2xl">
           {/* Header */}
-          <div className="text-center mb-12 animate-fade-in">
-            <img src="/worky-logo-2.png" alt="Worky" className="w-64 mx-auto mb-8" />
-            <h1 className="text-5xl font-bold text-white mb-3 tracking-tight">
-              ¡Bienvenido a Worky! 🎉
+          <div className="text-center mb-8 animate-fade-in">
+            <img src="/worky-logo.png" alt="Worky" className="w-44 mx-auto mb-4" />
+            <h1 className="text-3xl sm:text-4xl font-bold text-slate-900 mb-2 tracking-tight">
+              ¡Bienvenido a Worky!
             </h1>
-            <p className="text-purple-200 text-xl">
+            <p className="text-slate-500 text-base sm:text-lg">
               Configura tu perfil de negocio
             </p>
           </div>
 
-
-
           {/* Card del formulario */}
-          <div className="bg-white rounded-3xl shadow-2xl p-8 md:p-12 animate-scale-in max-h-[70vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 md:p-10 animate-scale-in max-h-[70vh] overflow-y-auto">
             <div className="space-y-6">
               {/* Botón atrás y título */}
               <div className="flex items-center gap-4">
                 {onBack && (
                   <button
                     onClick={onBack}
-                    className="w-10 h-10 flex items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 transition"
+                    className="w-11 h-11 flex items-center justify-center rounded-xl bg-slate-100 text-slate-600 hover:bg-slate-200 transition"
                   >
                     <i className="fa-solid fa-arrow-left"></i>
                   </button>
                 )}
-                <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-                  <i className="fa-solid fa-briefcase text-indigo-600"></i>
+                <h2 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                  <i className="fa-solid fa-briefcase text-[#2563EB]"></i>
                   Información de tu negocio
                 </h2>
               </div>
@@ -357,7 +352,7 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({ onComplete
               <button
                 onClick={handleComplete}
                 disabled={!canComplete || isSubmitting}
-                className="w-full bg-gradient-to-r from-indigo-600 to-purple-600 text-white py-4 rounded-xl font-bold text-lg hover:from-indigo-700 hover:to-purple-700 transition shadow-lg shadow-indigo-200 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full min-h-[44px] bg-[#2563EB] text-white py-3.5 rounded-xl font-semibold text-base hover:bg-[#1D4ED8] transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
                   <>
@@ -383,7 +378,7 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({ onComplete
           </div>
 
           {/* Footer */}
-          <p className="mt-8 text-center text-purple-200 text-sm">
+          <p className="mt-6 text-center text-slate-500 text-sm">
             Podrás modificar esta información más tarde en Configuración
           </p>
         </div>

@@ -16,7 +16,7 @@ export const entroConGoogle = (user: User): boolean => {
 
 /** ¿Esta cuenta ya demostró que lee su correo? */
 export const correoVerificado = async (user: User): Promise<boolean> => {
-  if (entroConGoogle(user)) return true;
+  if (user.is_anonymous || !user.email || entroConGoogle(user)) return true;
   try {
     const { data, error } = await supabase
       .from('correos_verificados')

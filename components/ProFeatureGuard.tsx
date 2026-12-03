@@ -66,9 +66,9 @@ export default function ProFeatureGuard({ isPro, trialEndsAt, subscriptionEndsAt
   }
 
   return (
-    <div className="bg-gradient-to-br from-blue-50 via-white to-violet-50 p-4 rounded-xl border border-slate-100">
+    <div className="bg-white p-4 rounded-xl border border-slate-200">
       <div className="flex flex-col items-center gap-3 text-center">
-        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-blue-500/30">
+        <div className="w-11 h-11 rounded-xl bg-[#2563EB] flex items-center justify-center text-white">
           <i className="fa-solid fa-lock text-lg"></i>
         </div>
         <div>
@@ -78,7 +78,7 @@ export default function ProFeatureGuard({ isPro, trialEndsAt, subscriptionEndsAt
         <button
           type="button"
           onClick={() => setVerPlanes(true)}
-          className="w-full bg-gradient-to-br from-blue-600 to-blue-700 text-white text-sm font-bold py-2.5 px-4 rounded-xl shadow-md shadow-blue-500/30 hover:shadow-lg transition"
+          className="w-full min-h-[44px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold py-2.5 px-4 rounded-xl transition"
         >
           Ver planes
         </button>
