@@ -787,13 +787,14 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
 
     cuerpo.append(titulo, precio);
 
-    if (usaStock && producto.stock === 0) {
-      const ag = document.createElement('span');
-      ag.textContent = 'Agotado temporalmente';
-      ag.style.cssText =
-        'align-self:flex-start;font-size:.75rem;font-weight:600;color:#b91c1c;background:#fef2f2;' +
-        'border:1px solid #fecaca;padding:3px 9px;border-radius:999px';
-      cuerpo.appendChild(ag);
+    // Sin existencias no se dice nada; con existencias, la cantidad.
+    if (usaStock && (producto.stock ?? 0) > 0) {
+      const disponibles = document.createElement('span');
+      disponibles.textContent = `Disponibles: ${producto.stock}`;
+      disponibles.style.cssText =
+        'align-self:flex-start;font-size:.75rem;font-weight:600;color:#047857;background:#ecfdf5;' +
+        'border:1px solid #a7f3d0;padding:3px 9px;border-radius:999px';
+      cuerpo.appendChild(disponibles);
     }
 
     if (producto.descripcion) {
@@ -1031,13 +1032,13 @@ export const mostrarCatalogo = async (userId: string): Promise<void> => {
       cuerpo.appendChild(preguntar);
     }
 
-    if (usaStock && p.stock === 0) {
-      const agotado = document.createElement('span');
-      agotado.textContent = 'Agotado';
-      agotado.style.cssText =
-        'align-self:flex-start;margin-top:4px;font-size:.7rem;font-weight:600;color:#b91c1c;' +
-        'background:#fef2f2;border:1px solid #fecaca;padding:2px 7px;border-radius:6px';
-      cuerpo.appendChild(agotado);
+    if (usaStock && (p.stock ?? 0) > 0) {
+      const disponibles = document.createElement('span');
+      disponibles.textContent = `Disponibles: ${p.stock}`;
+      disponibles.style.cssText =
+        'align-self:flex-start;margin-top:4px;font-size:.7rem;font-weight:600;color:#047857;' +
+        'background:#ecfdf5;border:1px solid #a7f3d0;padding:2px 7px;border-radius:6px';
+      cuerpo.appendChild(disponibles);
     }
 
     art.appendChild(cuerpo);
