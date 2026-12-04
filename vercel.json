@@ -3,10 +3,10 @@
     {
       "source": "/",
       "has": [
-        { "type": "query", "key": "catalogo", "value": "(?<catid>[0-9a-fA-F-]{36})" },
+        { "type": "query", "key": "catalogo" },
         { "type": "header", "key": "user-agent", "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|LinkedInBot|Discordbot|Googlebot).*" }
       ],
-      "destination": "https://vdkjfogtumzoiprsvyub.supabase.co/functions/v1/vista-catalogo?id=:catid"
+      "destination": "https://vdkjfogtumzoiprsvyub.supabase.co/functions/v1/vista-catalogo"
     }
   ],
   "headers": [

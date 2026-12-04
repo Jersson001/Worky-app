@@ -28,19 +28,22 @@ const respuesta = (html: string, status = 200) =>
 
 // El HTML publicado ya escapa el texto (lo escribe el usuario), así que lo que
 // se lee de él se vuelve a meter en atributos tal cual.
+// WhatsApp no acepta imágenes en línea (data:), y las fotos pueden venir así
+// dentro del HTML: por eso solo se usan las de una dirección https. Primero la
+// foto de un producto (es lo que se quiere mostrar), luego el logo.
 const leer = (html: string) => {
   const nombre = html.match(/<h1>([\s\S]*?)<\/h1>/)?.[1]?.trim() ?? "";
-  const logo = html.match(/<header>\s*<img src="([^"]+)"/)?.[1] ?? "";
-  const primeraFoto = html.match(/<article class="card"[\s\S]*?<img src="([^"]+)"/)?.[1] ?? "";
+  const logo = html.match(/<header>\s*<img src="(https:\/\/[^"]+)"/)?.[1] ?? "";
+  const fotoDeProducto = html.match(/<article class="card"[\s\S]*?<img src="(https:\/\/[^"]+)"/)?.[1] ?? "";
   const productos = (html.match(/<article class="card"/g) ?? []).length;
-  return { nombre, imagen: logo || primeraFoto || IMAGEN_PREDETERMINADA, productos };
+  return { nombre, imagen: fotoDeProducto || logo || IMAGEN_PREDETERMINADA, productos };
 };
 
 const paginaDePrevia = (id: string, datos: ReturnType<typeof leer> | null) => {
   const negocio = datos?.nombre || "Catálogo";
-  const titulo = `${negocio} — Catálogo en Worky`;
+  const titulo = `${negocio} · Catálogo`;
   const descripcion = datos && datos.productos > 0
-    ? `${datos.productos} productos con fotos y precios. Pregunta por lo que te guste sin descargar PDFs.`
+    ? `${negocio}: ${datos.productos} productos con fotos y precios en Worky. Pregunta por lo que te guste sin descargar PDFs.`
     : "Mira el catálogo con fotos y precios. Pregunta por lo que te guste sin descargar PDFs.";
   const imagen = datos?.imagen ?? IMAGEN_PREDETERMINADA;
   const destino = `${APP}/?catalogo=${encodeURIComponent(id)}`;
@@ -70,7 +73,8 @@ const paginaDePrevia = (id: string, datos: ReturnType<typeof leer> | null) => {
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
-  const id = url.searchParams.get("id") ?? "";
+  // `id` lo pone la regla de vercel.json; `catalogo` es la clave que usa la app.
+  const id = url.searchParams.get("id") ?? url.searchParams.get("catalogo") ?? "";
 
   if (!UUID.test(id)) {
     return respuesta(paginaDePrevia("", null), 404);
