@@ -1189,7 +1189,9 @@ un capítulo de «Drywall y Cielorrasos» solo le hace dudar de si la app es par
 |---|---|
 | `carpinteria`, `muebles` | Carpintería |
 | `decoracion` | Las dos |
-| `construccion`, `reformas`, `pintura`, `plomeria`, `electricidad` | Obra blanca |
+| `remodelacion` | Las dos (carpintería y obra blanca) |
+| `construccion`, `pintura`, `plomeria`, `electricidad` | Obra blanca |
+| `reformas` | Obra blanca. Oculta en el selector desde 2.16.2; la conservan las cuentas que ya la tenían |
 | `moda_textiles`, `calzado`, `belleza`, `articulos_varios` | Ninguno: se vende de catálogo |
 | `otro` | Ninguno: solo cotización básica |
 | *(vacío o desconocido)* | Todos |
@@ -1210,7 +1212,9 @@ y olvidar el tercero no daba error: `gremiosVisibles` le enseña *todos* los
 capítulos a quien no reconoce, así que una tienda de ropa habría visto «Cocinas
 Integrales» en su cotización. Ahora la lista es una y la tabla se deriva de
 ella. El selector va agrupado en «Obra y construcción» y «Comercio», que con
-trece opciones seguidas ya no se lee.
+trece opciones seguidas ya no se lee. Desde 2.16.2 cada grupo se pliega con su
+flechita (`components/SelectorDeOficio.tsx`); por defecto se ve abierto solo el
+grupo del oficio elegido.
 
 ### Los capítulos
 
@@ -1218,8 +1222,23 @@ trece opciones seguidas ya no se lee.
 Centros de Entretenimiento, Muebles Especiales.
 
 **Obra blanca:** Pintura y Estuco, Enchapes y Pisos, Drywall y Cielorrasos,
-Puntos e Instalaciones, Demolición y Aseo, Impermeabilización, y Aparatos y
-Materiales.
+Puntos e Instalaciones, Demolición y Aseo, Impermeabilización, Aparatos y
+Materiales, y **Presupuesto General** (2.16.2). Este último es para quien cotiza
+el trabajo completo por un valor total: sus líneas van en `GLOBAL`, sin medidas,
+y arranca sin grupos para que el contratista los arme.
+
+### Servicios agregados y confirmación al borrar
+
+Al tocar «Listo» en un capítulo, el panel se cierra y los capítulos ya agregados
+quedan en una barra fija al pie del formulario, apilada, con su subtotal; tocar
+uno lo vuelve a abrir. Esa barra la pone `ModalWrapper` mediante su pie opcional.
+
+Al continuar una cotización ya no se abre el panel de la última categoría: solo
+se abre cuando la agrega quien está editando.
+
+Borrar una categoría con sus ítems, un ítem con datos o un recordatorio de Gantt
+pide confirmación. Un ítem vacío se quita sin preguntar. Las fases, cuentas,
+productos y documentos ya la pedían.
 
 Las plantillas nacen con los nombres de lo que se suele cobrar y **todos los
 costos en cero**: recuerdan qué va en cada capítulo, no sugieren precios.
