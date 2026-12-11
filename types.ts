@@ -336,6 +336,9 @@ export type CarpentryCategoryKey =
   | 'demoliciones'
   | 'impermeabilizacion'
   | 'aparatos_materiales'
+  // Para quien presupuesta el trabajo completo por un valor, sin medir capítulo
+  // por capítulo. Sus líneas van en GLOBAL: cada una lleva su valor.
+  | 'presupuesto_general'
   // Confección y moda. No se cruzan con los de obra: quien hace uniformes no
   // tiene nada que ver con quien enchapa un baño, y verse capítulos ajenos en
   // el formulario es lo que hace dudar de si la aplicación es para uno.

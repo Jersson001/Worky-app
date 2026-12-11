@@ -317,6 +317,7 @@ export const CARPENTRY_CATEGORIES: CarpentryCategoryConfig[] = [
   { key: 'demoliciones', gremio: 'obra_civil', label: 'Demolición y Aseo', icon: 'fa-solid fa-hammer', colorFrom: 'from-stone-500', colorTo: 'to-stone-600', shadowColor: 'shadow-stone-500/30', defaultUnit: 'M2', fixedGroups: true },
   { key: 'impermeabilizacion', gremio: 'obra_civil', label: 'Impermeabilización', icon: 'fa-solid fa-umbrella', colorFrom: 'from-indigo-500', colorTo: 'to-indigo-600', shadowColor: 'shadow-indigo-500/30', defaultUnit: 'M2', fixedGroups: true },
   { key: 'aparatos_materiales', gremio: 'obra_civil', label: 'Aparatos y Materiales', icon: 'fa-solid fa-faucet', colorFrom: 'from-fuchsia-500', colorTo: 'to-fuchsia-600', shadowColor: 'shadow-fuchsia-500/30', defaultUnit: 'UND', fixedGroups: true, soloMaterial: true },
+  { key: 'presupuesto_general', gremio: 'obra_civil', label: 'Presupuesto General', icon: 'fa-solid fa-file-invoice-dollar', colorFrom: 'from-slate-500', colorTo: 'to-slate-600', shadowColor: 'shadow-slate-500/30', defaultUnit: 'GLOBAL', fixedGroups: false },
 
   // ── Confección y moda ──
   // Todos en UND: una prenda se cuenta, no se mide. La cantidad sale del cuadro
