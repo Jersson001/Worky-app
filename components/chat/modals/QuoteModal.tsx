@@ -550,6 +550,8 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
   const [activeGroups, setActiveGroups] = useState<Record<string, boolean>>({});
   // grupos expandidos (muestran ítems) — solo para grupos activos
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  // La barra de servicios agregados puede plegarse para ganar espacio.
+  const [barraPlegada, setBarraPlegada] = useState(false);
 
   // Al elegir una categoría, abrir su panel de una vez: es lo que el usuario
   // va a editar. onAddSection no devuelve el id, así que se detecta la que entró.
@@ -1009,36 +1011,63 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
     />
   );
 
-  // Barra fija con cada servicio ya agregado: al tocar «Listo» el panel se cierra
-  // y así se ve dónde quedó cada uno, sin tener que bajar hasta la lista.
+  // Barra fija con cada servicio agregado. Se pliega con su flechita, y cada fila
+  // trae editar y borrar: no hace falta bajar a una lista dentro del formulario.
   const barraDeServicios = modo === 'personalizada' && sections.length > 0 ? (
     <div>
-      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">
-        Servicios agregados · toca uno para editarlo
-      </p>
-      <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-0.5">
-        {sections.map(section => {
-          const cfg = CARPENTRY_CATEGORIES.find(c => c.key === section.category);
-          return (
-            <button
-              key={section.id}
-              type="button"
-              onClick={() => setExpandedSectionId(section.id)}
-              className="w-full flex items-center gap-2.5 bg-white border border-slate-200 rounded-xl px-2.5 py-2 shadow-sm hover:border-blue-300 transition"
-            >
-              {cfg && (
-                <span className={`w-6 h-6 rounded-md bg-gradient-to-br ${cfg.colorFrom} ${cfg.colorTo} flex items-center justify-center text-white flex-shrink-0`}>
-                  <i className={`${cfg.icon} text-[10px]`}></i>
-                </span>
-              )}
-              <span className="text-left">
-                <span className="block text-[11px] font-bold text-slate-800 leading-tight">{section.name}</span>
-                <span className="block text-[10px] font-semibold text-slate-500">{formatCurrency(computeSectionSubtotal(section))}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <button
+        type="button"
+        onClick={() => setBarraPlegada(p => !p)}
+        aria-expanded={!barraPlegada}
+        className="w-full flex items-center justify-between mb-1.5"
+      >
+        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">
+          Servicios agregados · {sections.length}
+        </span>
+        <i className={`fa-solid fa-chevron-down text-xs text-slate-500 transition-transform ${barraPlegada ? '-rotate-90' : ''}`}></i>
+      </button>
+      {!barraPlegada && (
+        <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+          {sections.map(section => {
+            const cfg = CARPENTRY_CATEGORIES.find(c => c.key === section.category);
+            const itemCount = section.groups.reduce((n, g) => n + g.items.filter(i => !i.isTemplate).length, 0);
+            const ya = itemCount > 0 ? ` con sus ${itemCount} ítem${itemCount === 1 ? '' : 's'}` : '';
+            return (
+              <div key={section.id} className="w-full flex items-center gap-2.5 bg-white border border-slate-200 rounded-xl px-2.5 py-2 shadow-sm">
+                {cfg && (
+                  <span className={`w-6 h-6 rounded-md bg-gradient-to-br ${cfg.colorFrom} ${cfg.colorTo} flex items-center justify-center text-white flex-shrink-0`}>
+                    <i className={`${cfg.icon} text-[10px]`}></i>
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setExpandedSectionId(section.id)}
+                  className="flex-1 min-w-0 text-left"
+                >
+                  <span className="block text-[11px] font-bold text-slate-800 leading-tight truncate">{section.name}</span>
+                  <span className="block text-[10px] font-semibold text-slate-500">{formatCurrency(computeSectionSubtotal(section))}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Editar servicio"
+                  onClick={() => setExpandedSectionId(section.id)}
+                  className="p-1.5 text-slate-400 hover:text-blue-600 transition"
+                >
+                  <i className="fa-solid fa-pen-to-square text-xs"></i>
+                </button>
+                <button
+                  type="button"
+                  aria-label="Borrar servicio"
+                  onClick={() => { if (window.confirm(`¿Borrar «${section.name}»${ya}?`)) onRemoveSection(section.id); }}
+                  className="p-1.5 text-slate-400 hover:text-red-500 transition"
+                >
+                  <i className="fa-solid fa-trash text-xs"></i>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   ) : undefined;
 
@@ -1296,44 +1325,6 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
                   </div>
                 );
               })}
-
-              {/* Added sections */}
-              <div className="space-y-3">
-                {sections.map(section => {
-                  const config = CARPENTRY_CATEGORIES.find(c => c.key === section.category)!;
-                  const sectionSubtotal = computeSectionSubtotal(section);
-                  const itemCount = section.groups.reduce((n, g) => n + g.items.filter(i => !i.isTemplate).length, 0);
-                  return (
-                    <div
-                      key={section.id}
-                      onClick={() => setExpandedSectionId(section.id)}
-                      className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-100 hover:bg-slate-200 cursor-pointer transition-colors duration-200"
-                    >
-                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 bg-gradient-to-br ${config.colorFrom} ${config.colorTo}`}>
-                        <i className={`${config.icon} text-xs text-white`}></i>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-xs font-bold truncate text-slate-900">{section.name}</div>
-                        <div className="text-[10px] font-semibold text-slate-500">
-                          {formatCurrency(sectionSubtotal)}
-                          {itemCount > 0 && <span className="text-slate-400"> · {itemCount} ítem{itemCount === 1 ? '' : 's'}</span>}
-                        </div>
-                      </div>
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const ya = itemCount > 0 ? ` con sus ${itemCount} ítem${itemCount === 1 ? '' : 's'}` : '';
-                          if (window.confirm(`¿Borrar «${section.name}»${ya}?`)) onRemoveSection(section.id);
-                        }}
-                        className="transition p-1 text-slate-400 hover:text-red-500"
-                      >
-                        <i className="fa-solid fa-trash text-xs"></i>
-                      </button>
-                      <i className="fa-solid fa-pen-to-square text-xs text-slate-400"></i>
-                    </div>
-                  );
-                })}
-              </div>
 
               {sections.length === 0 && (
                 <div className="text-center py-6 text-slate-400 text-xs italic bg-slate-50 rounded-xl border border-dashed border-slate-200">

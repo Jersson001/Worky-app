@@ -1230,8 +1230,10 @@ y arranca sin grupos para que el contratista los arme.
 ### Servicios agregados y confirmación al borrar
 
 Al tocar «Listo» en un capítulo, el panel se cierra y los capítulos ya agregados
-quedan en una barra fija al pie del formulario, apilada, con su subtotal; tocar
-uno lo vuelve a abrir. Esa barra la pone `ModalWrapper` mediante su pie opcional.
+quedan en una barra fija al pie del formulario, apilada, con su subtotal. Cada
+fila tiene un lápiz para editarlo y una caneca para borrarlo (con confirmación),
+y la barra se pliega con su flechita. Esa barra la pone `ModalWrapper` mediante
+su pie opcional. La misma lista no se repite dentro del formulario.
 
 Al continuar una cotización ya no se abre el panel de la última categoría: solo
 se abre cuando la agrega quien está editando.
