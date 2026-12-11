@@ -22,16 +22,24 @@ export interface TipoDeNegocio {
   gremios: GremioKey[];
   /** Para agrupar el selector. */
   familia: 'obra' | 'comercio' | 'otro';
+  /**
+   * Sale del selector, pero sigue en la tabla: hay cuentas guardadas con este
+   * valor y deben seguir teniendo sus capítulos y su familia.
+   */
+  oculto?: boolean;
 }
 
 export const TIPOS_DE_NEGOCIO: TipoDeNegocio[] = [
   // ── Obra y construcción ──
+  // Quien remodela hace carpintería y obra a la vez. Ve los capítulos de los dos.
+  { value: 'remodelacion', label: 'Remodelación', emoji: '🛠️', gremios: ['carpinteria', 'obra_civil'], familia: 'obra' },
   { value: 'carpinteria', label: 'Carpintería', emoji: '🪚', gremios: ['carpinteria'], familia: 'obra' },
   { value: 'muebles', label: 'Muebles', emoji: '🛋️', gremios: ['carpinteria'], familia: 'obra' },
   // Quien decora suele encargar tanto el mueble como la obra.
   { value: 'decoracion', label: 'Decoración', emoji: '🪴', gremios: ['carpinteria', 'obra_civil'], familia: 'obra' },
   { value: 'construccion', label: 'Construcción', emoji: '🏗️', gremios: ['obra_civil'], familia: 'obra' },
-  { value: 'reformas', label: 'Reformas', emoji: '🏠', gremios: ['obra_civil'], familia: 'obra' },
+  // Reemplazada por Remodelación. Se deja oculta para las cuentas que ya la tienen.
+  { value: 'reformas', label: 'Reformas', emoji: '🏠', gremios: ['obra_civil'], familia: 'obra', oculto: true },
   { value: 'pintura', label: 'Pintura', emoji: '🎨', gremios: ['obra_civil'], familia: 'obra' },
   { value: 'plomeria', label: 'Plomería', emoji: '🔧', gremios: ['obra_civil'], familia: 'obra' },
   { value: 'electricidad', label: 'Electricidad', emoji: '⚡', gremios: ['obra_civil'], familia: 'obra' },
@@ -57,7 +65,7 @@ export const FAMILIAS: { key: TipoDeNegocio['familia']; label: string }[] = [
 
 /** Los de una familia, en el orden en que se declararon. */
 export const tiposDe = (familia: TipoDeNegocio['familia']): TipoDeNegocio[] =>
-  TIPOS_DE_NEGOCIO.filter(t => t.familia === familia);
+  TIPOS_DE_NEGOCIO.filter(t => t.familia === familia && !t.oculto);
 
 /** La tabla que consulta `gremiosVisibles`. Se deriva, no se repite. */
 export const GREMIOS_POR_OFICIO: Record<string, GremioKey[]> =

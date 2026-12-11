@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { FAMILIAS, tiposDe } from '../utils/tiposDeNegocio';
+
+import { SelectorDeOficio } from './SelectorDeOficio';
 import { UserProfileData } from '../types';
 import { normalizarContactoWhatsApp } from '../utils/contactoWhatsApp';
 
@@ -192,24 +193,11 @@ export const WelcomeOnboarding: React.FC<WelcomeOnboardingProps> = ({ onComplete
                 <label className="block text-sm font-bold text-slate-700 mb-2">
                   Tipo de Negocio *
                 </label>
-                <select 
-                  value={businessType}
-                  onChange={(e) => setBusinessType(e.target.value)}
-                  className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition font-medium text-slate-800"
-                >
-                  <option value="">Selecciona una opción</option>
-                  {FAMILIAS.map(f => {
-                    const tipos = tiposDe(f.key);
-                    if (!tipos.length) return null;
-                    const opciones = tipos.map(t => (
-                      <option key={t.value} value={t.value}>{t.emoji} {t.label}</option>
-                    ));
-                    // «Otro» no necesita encabezado: va suelto al final.
-                    return f.label
-                      ? <optgroup key={f.key} label={f.label}>{opciones}</optgroup>
-                      : <React.Fragment key={f.key}>{opciones}</React.Fragment>;
-                  })}
-                </select>
+                <SelectorDeOficio
+value={businessType}
+ onChange={(v) => setBusinessType(v)}
+ className="w-full p-4 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition font-medium text-slate-800"
+/>
               </div>
 
               <div>
