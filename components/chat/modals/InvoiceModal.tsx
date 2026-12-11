@@ -55,7 +55,11 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = React.memo(({
           {items.map((item, idx) => (
             <div key={idx} className="bg-slate-50 p-3 rounded-xl border border-slate-200 relative group">
               <button
-                onClick={() => onDeleteItem(idx)}
+                onClick={() => {
+                  // Un ítem vacío se quita sin preguntar; uno con datos, no.
+                  if ((item.description.trim() || item.price > 0) && !window.confirm('¿Borrar este ítem?')) return;
+                  onDeleteItem(idx);
+                }}
                 className="absolute top-2 right-2 text-slate-400 hover:text-red-500 transition p-1"
               >
                 <i className="fa-solid fa-trash text-xs"></i>

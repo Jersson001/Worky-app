@@ -16,6 +16,11 @@ interface ModalWrapperProps {
    * cómodamente en el formulario. Al cerrarlo se vuelve a ver `children`.
    */
   overlay?: React.ReactNode;
+  /**
+   * Barra fija bajo el contenido: queda a la vista aunque el formulario esté
+   * desplazado. Sirve para lo que no debe perderse al hacer scroll.
+   */
+  pie?: React.ReactNode;
 }
 
 export const ModalWrapper: React.FC<ModalWrapperProps> = React.memo(({
@@ -26,6 +31,7 @@ export const ModalWrapper: React.FC<ModalWrapperProps> = React.memo(({
   iconColor,
   children,
   overlay,
+  pie,
 }) => {
   if (!show) return null;
 
@@ -47,6 +53,7 @@ export const ModalWrapper: React.FC<ModalWrapperProps> = React.memo(({
         <div className="overflow-y-auto custom-scrollbar flex-1 -mr-1 pr-1">
           {children}
         </div>
+        {pie && <div className="flex-shrink-0 mt-3 pt-3 border-t border-slate-200">{pie}</div>}
         {overlay}
       </div>
     </div>

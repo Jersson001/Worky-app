@@ -1110,6 +1110,7 @@ const PhaseEditorModal: React.FC<PhaseEditorModalProps> = ({ phase, onSave, onCl
                     <button
                       type="button"
                       onClick={() => {
+                        if (!window.confirm('¿Quitar este recordatorio?')) return;
                         const updated = formData.reminders!.filter((_, i) => i !== idx);
                         setFormData({ ...formData, reminders: updated });
                       }}

@@ -267,7 +267,11 @@ const CarpentryItemRow: React.FC<{
   return (
     <div className="bg-white p-3 rounded-xl shadow-sm border border-slate-200/80 relative group">
       <button
-        onClick={onRemove}
+        onClick={() => {
+          // Un ítem vacío se quita sin preguntar; uno con datos, no.
+          if ((item.description.trim() || subtotal > 0) && !window.confirm('¿Borrar este ítem?')) return;
+          onRemove();
+        }}
         className="absolute top-2.5 right-2.5 text-slate-300 hover:text-red-500 transition p-1"
       >
         <i className="fa-solid fa-trash text-xs"></i>
@@ -549,10 +553,14 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
 
   // Al elegir una categoría, abrir su panel de una vez: es lo que el usuario
   // va a editar. onAddSection no devuelve el id, así que se detecta la que entró.
+  // Solo cuando lo agrega quien está editando: al continuar una cotización las
+  // secciones llegan de golpe y no debe abrirse ninguna, se ven las categorías.
   const sectionCount = React.useRef(sections.length);
+  const agregandoSeccion = React.useRef(false);
   React.useEffect(() => {
-    if (sections.length > sectionCount.current) {
+    if (agregandoSeccion.current && sections.length > sectionCount.current) {
       setExpandedSectionId(sections[sections.length - 1].id);
+      agregandoSeccion.current = false;
     }
     sectionCount.current = sections.length;
   }, [sections]);
@@ -662,7 +670,11 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
                                         return (
                                           <div key={item.id} className="bg-white p-2.5 rounded-lg shadow-sm relative">
                                             <button
-                                              onClick={() => onRemoveCarpentryItem(section.id, group.id, item.id)}
+                                              onClick={() => {
+                                                // Un ítem vacío se quita sin preguntar; uno con datos, no.
+                                                if ((item.description.trim() || subtotal > 0) && !window.confirm('¿Borrar este ítem?')) return;
+                                                onRemoveCarpentryItem(section.id, group.id, item.id);
+                                              }}
                                               className="absolute top-2 right-2 text-slate-300 hover:text-red-500 transition"
                                             >
                                               <i className="fa-solid fa-trash text-xs" />
@@ -997,6 +1009,39 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
     />
   );
 
+  // Barra fija con cada servicio ya agregado: al tocar «Listo» el panel se cierra
+  // y así se ve dónde quedó cada uno, sin tener que bajar hasta la lista.
+  const barraDeServicios = modo === 'personalizada' && sections.length > 0 ? (
+    <div>
+      <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">
+        Servicios agregados · toca uno para editarlo
+      </p>
+      <div className="flex flex-col gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+        {sections.map(section => {
+          const cfg = CARPENTRY_CATEGORIES.find(c => c.key === section.category);
+          return (
+            <button
+              key={section.id}
+              type="button"
+              onClick={() => setExpandedSectionId(section.id)}
+              className="w-full flex items-center gap-2.5 bg-white border border-slate-200 rounded-xl px-2.5 py-2 shadow-sm hover:border-blue-300 transition"
+            >
+              {cfg && (
+                <span className={`w-6 h-6 rounded-md bg-gradient-to-br ${cfg.colorFrom} ${cfg.colorTo} flex items-center justify-center text-white flex-shrink-0`}>
+                  <i className={`${cfg.icon} text-[10px]`}></i>
+                </span>
+              )}
+              <span className="text-left">
+                <span className="block text-[11px] font-bold text-slate-800 leading-tight">{section.name}</span>
+                <span className="block text-[10px] font-semibold text-slate-500">{formatCurrency(computeSectionSubtotal(section))}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  ) : undefined;
+
   return (
     <ModalWrapper
       show={show}
@@ -1005,6 +1050,7 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
       icon="fa-file-invoice-dollar"
       iconColor="text-blue-600"
       overlay={sectionEditor || catalogPicker}
+      pie={barraDeServicios}
     >
       {aviso}
       {/* Las pestañas solo tienen sentido si hay capítulos que enseñar. Para un
@@ -1081,7 +1127,10 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
               {items.map((item, idx) => (
                 <div key={idx} className="bg-slate-50 p-3 rounded-xl border border-slate-200 relative group">
                   <button
-                    onClick={() => onDeleteItem(idx)}
+                    onClick={() => {
+                      // Un ítem vacío se quita sin preguntar; uno con datos, no.
+                      if (!item.description.trim() && !(item.price > 0) || window.confirm('¿Borrar este ítem?')) onDeleteItem(idx);
+                    }}
                     className="absolute top-2 right-2 text-slate-400 hover:text-red-500 transition p-1"
                   >
                     <i className="fa-solid fa-trash text-xs"></i>
@@ -1234,7 +1283,7 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
                         <button
                           key={cat.key}
                           type="button"
-                          onClick={() => { onAddSection(cat.key); }}
+                          onClick={() => { agregandoSeccion.current = true; onAddSection(cat.key); }}
                           className="bg-white p-2.5 rounded-xl shadow-sm hover:shadow-md transition flex flex-col items-center gap-1.5"
                         >
                           <div className={`w-9 h-9 rounded-lg bg-gradient-to-br ${cat.colorFrom} ${cat.colorTo} flex items-center justify-center text-white shadow-sm ${cat.shadowColor}`}>
@@ -1271,7 +1320,11 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
                         </div>
                       </div>
                       <button
-                        onClick={(e) => { e.stopPropagation(); onRemoveSection(section.id); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const ya = itemCount > 0 ? ` con sus ${itemCount} ítem${itemCount === 1 ? '' : 's'}` : '';
+                          if (window.confirm(`¿Borrar «${section.name}»${ya}?`)) onRemoveSection(section.id);
+                        }}
                         className="transition p-1 text-slate-400 hover:text-red-500"
                       >
                         <i className="fa-solid fa-trash text-xs"></i>
