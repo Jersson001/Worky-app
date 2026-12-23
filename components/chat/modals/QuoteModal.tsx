@@ -803,7 +803,17 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
                                                 >
                                                   <i className="fa-solid fa-image"></i> Galería
                                                 </button>
-        </div>
+                                                {/* Las fotos de un producto del catálogo, a este ítem. Igual
+                                                    que en las demás categorías: trae la foto y, si el ítem aún
+                                                    no tiene nombre, el del producto. */}
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setLineaQuePideCatalogo({ sectionId: section.id, groupId: group.id, itemId: item.id })}
+                                                  className="flex-1 bg-blue-50 text-blue-700 py-2 rounded-lg border border-blue-200 text-xs font-bold hover:bg-blue-100 transition flex items-center justify-center gap-1.5"
+                                                >
+                                                  <i className="fa-solid fa-box"></i> Catálogo
+                                                </button>
+                                              </div>
                                               {item.images && item.images.length > 0 && (
                                                 <div className="grid grid-cols-3 gap-2 mt-2">
                                                   {item.images.map((imageUrl, imgIdx) => (
@@ -904,9 +914,7 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
                                       key={item.id}
                                       item={item}
                                       esConfeccion={config.gremio === 'confeccion'}
-                                      onPedirCatalogo={products.length
-                                        ? () => setLineaQuePideCatalogo({ sectionId: section.id, groupId: group.id, itemId: item.id })
-                                        : undefined}
+                                      onPedirCatalogo={() => setLineaQuePideCatalogo({ sectionId: section.id, groupId: group.id, itemId: item.id })}
                                       allowUnitChange={!config.fixedGroups}
                                       onUpdate={(field, value) => onUpdateCarpentryItem(section.id, group.id, item.id, field, value)}
                                       onRemove={() => onRemoveCarpentryItem(section.id, group.id, item.id)}
@@ -1078,7 +1086,9 @@ export const QuoteModal: React.FC<QuoteModalProps> = React.memo(({
       title={title}
       icon="fa-file-invoice-dollar"
       iconColor="text-blue-600"
-      overlay={sectionEditor || catalogPicker}
+      // Los dos a la vez: el catálogo (z-20) se abre encima del panel del
+      // servicio (z-10) cuando lo pide un ítem, y al cerrarlo se vuelve al ítem.
+      overlay={<>{sectionEditor}{catalogPicker}</>}
       pie={barraDeServicios}
     >
       {aviso}
